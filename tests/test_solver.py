@@ -168,3 +168,17 @@ def test_infeasible_qp_is_told_from_solver_failure(qp_solver, monkeypatch):
     sol = solver.solve(X0)
     assert sol.status is Status.QP_FAILED
     assert not sol.success
+
+
+@pytest.mark.parametrize("name", ["A_list", "g_list", "E_list", "F_list"])
+def test_nan_is_a_failure_not_an_infeasible_problem(name, monkeypatch):
+    _, solver = make_solver()
+    along = solver.linearizer.along
+
+    def broken(x, u):
+        lists = along(x, u)
+        lists[name][3] = np.full(np.shape(lists[name][3]), np.nan)
+        return lists
+
+    monkeypatch.setattr(solver.linearizer, "along", broken)
+    assert solver.solve(X0).status is Status.QP_FAILED

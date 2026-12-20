@@ -131,6 +131,8 @@ def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list,
         },
     verbose=False
     )
+    if prob.status not in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE):
+        raise RuntimeError(f"MOSEK found no controller: {prob.status}")
 
     Phi_xx_tensor= np.array([[
         Phi_xx[i][j].value for j in range(N + 1)] for i in range(N + 1)])

@@ -57,8 +57,15 @@ class QP(OCP):
         ni_f = self.m.ni_f
         N = self.N
 
-        sol = self.solver_qp(a=self.A_mat, h=2 * self.H_mat + self.q_cost_quad, lba=self.lbg, uba=self.ubg,
-                             g=self.q_cost_lin, lbx=self.lbx_fun(x0), ubx=self.ubx_fun(x0))
+        problem = {"a": self.A_mat, "h": 2 * self.H_mat + self.q_cost_quad, "g": self.q_cost_lin,
+                   "lba": self.lbg, "uba": self.ubg, "lbx": self.lbx_fun(x0), "ubx": self.ubx_fun(x0)}
+        # solvers crash on NaN or call the problem infeasible
+        invalid = [name for name, value in problem.items() if np.isnan(float(ca.sumsqr(ca.DM(value))))]
+        if invalid:
+            if self.verbose:
+                print(f"QP: not solved, NaN in {', '.join(invalid)}")
+            return {"success": False, "infeasible": False}
+        sol = self.solver_qp(**problem)
         stats = self.solver_qp.stats()
         if not stats["success"]:
             reason = str(stats.get("return_status", "unknown"))
