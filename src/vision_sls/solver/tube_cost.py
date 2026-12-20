@@ -38,12 +38,12 @@ class TubeCostModel:
         cost_fun = ca.Function("tube_cost", [plan, *sum(blocks, [])], [cost])
 
         # differentiate through MX: far smaller expressions than SX
-        plan = ca.MX.sym("plan", plan.shape[0])
-        blocks = [[ca.MX.sym("Phi", *block.shape) for block in group] for group in blocks]
-        cost = cost_fun(plan, *sum(blocks, []))
-        inputs = [plan] + [ca.vertcat(*map(ca.vec, group)) for group in blocks]
-        self.gradient_fun = ca.Function("tube_cost_gradient", inputs, [ca.jacobian(cost, plan).T])
-        self.hessian_fun = ca.Function("tube_cost_hessian", inputs, [ca.hessian(cost, plan)[0]])
+        z = ca.MX.sym("plan", plan.shape[0])
+        phi = [[ca.MX.sym("Phi", *block.shape) for block in group] for group in blocks]
+        tube_cost = cost_fun(z, *sum(phi, []))
+        inputs = [z] + [ca.vertcat(*map(ca.vec, group)) for group in phi]
+        self.gradient_fun = ca.Function("tube_cost_gradient", inputs, [ca.jacobian(tube_cost, z).T])
+        self.hessian_fun = ca.Function("tube_cost_hessian", inputs, [ca.hessian(tube_cost, z)[0]])
 
     def quadratize(self, plan: np.ndarray, response: SystemResponse) -> tuple[ca.DM, ca.DM]:
         # each block column by column, as CasADi stores it
