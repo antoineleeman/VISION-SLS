@@ -16,6 +16,7 @@ expe/humanoid/data/G1_rollout.npz
 expe/light-dark/data/
 expe/parking_lot/checkpoints/
 expe/*/data/rollout*.npz
+expe/*/data/*.json
 expe/parking_lot/data/unicycle_of_perception*.npz
 expe/quad_perception/data/quad10d_perception*.npz
 src/vision_sls/dyn/G1/G1_ddyn.c

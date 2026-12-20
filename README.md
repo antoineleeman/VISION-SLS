@@ -20,6 +20,7 @@ The ROS2 code for running hardware experiment is in [this repo](https://github.c
 The code is one package, `vision_sls`, in `src/vision_sls`:
    - `dyn`: dynamics and measurement models used in the experiments
    - `solver`: our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark)
+   - `experiments`: the problems of the paper (`scenarios.py`), closed-loop simulation and run records
    - `perception_utils`: perception networks, datasets and training
    - `util`: plots, checks and geometry
 
@@ -39,8 +40,14 @@ python main_parking_lot.py              # plan
 python run_parking_lot_dino.py          # closed-loop rollouts with DINOv2 in PyBullet (opens a window)
 ```
 
-The parking lot and quadrotor scripts take an optional variant, `ours` (default), `CE` (certainty equivalent) or `nonrobust`.
-The rollout scripts also take the number of rollouts, for example `python run_parking_lot_dino.py nonrobust 5`.
+The planner scripts and the parking lot and quadrotor rollout scripts take the same optional arguments; `--help` lists them:
+   - the variant, `ours` (default), `CE` (certainty equivalent) or `nonrobust`, then the number of rollouts: `python run_parking_lot_dino.py nonrobust 5`
+   - `--index 3` for another start and goal, `--seed 1` for other disturbances, `--set tolerance=1e-4` for any option of `SolverConfig`
+
+`python -m vision_sls.experiments parking-lot CE` runs a planner from any folder; `--output` selects where the results go. The humanoid needs its data files, so run it from `expe/humanoid`.
+
+Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`: configuration, outcome, commit and package versions. `--config <record>` repeats the run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
+
 The baseline plots (`parking_lot/plot.py`, `quad_perception/plot_with_baselines.py`) need the plans of all three variants and the rollouts of `ours` and `nonrobust`.
 
 The humanoid scripts need compiled G1 dynamics. The repository has the Linux version (`src/vision_sls/dyn/G1/G1_ddyn.so`). On macOS, build `G1_ddyn.dylib` once, with Pinocchio in its own environment:
