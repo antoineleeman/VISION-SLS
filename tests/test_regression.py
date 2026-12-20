@@ -1,0 +1,44 @@
+"""Run each planner script and compare its plan with a stored one.
+
+After an intended change of the results: pytest -m regression --update-golden
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN = Path(__file__).parent / "golden"
+KEYS = ("nominal_traj", "nominal_input", "backoff", "backoff_f")
+ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package versions by 1e-14
+
+CASES = [("light-dark/main_light_dark.py", "", "light-dark")]
+for variant in ("ours", "CE", "nonrobust"):
+    tag = "" if variant == "ours" else f"{variant}_"
+    CASES += [
+        ("parking_lot/main_parking_lot.py", variant, f"unicycle_of_perception_{tag}0"),
+        ("quad_perception/main_quad10d_perception.py", variant, f"quad10d_perception_{tag}0"),
+    ]
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(("script", "variant", "name"), CASES, ids=[case[2] for case in CASES])
+def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
+    if script != CASES[0][0]:
+        pytest.importorskip("pydrake")
+        pytest.importorskip("torch")
+    env = os.environ | {"PYTHONPATH": str(ROOT), "MPLBACKEND": "Agg"}
+    cmd = [sys.executable, str(ROOT / "expe" / script), *variant.split()]
+    run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)
+    assert run.returncode == 0, run.stderr[-2000:]
+
+    plan = np.load(tmp_path / "data" / f"{name}.npz")
+    if update_golden:
+        np.savez_compressed(GOLDEN / f"{name}.npz", **{key: plan[key] for key in KEYS})
+    golden = np.load(GOLDEN / f"{name}.npz")
+    for key in KEYS:
+        np.testing.assert_allclose(plan[key], golden[key], atol=ATOL, rtol=0, err_msg=key)

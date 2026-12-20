@@ -7,11 +7,11 @@
 2. Create a Conda environment and install dependencies:
    - Linux: `conda env create -f safe-perception-sls.yml && conda activate safe-perception-sls`
    - macOS (Apple silicon): `conda env create -f environment-macos.yml && conda activate vision-sls`
-   - `pip install -e .`
+   - `pip install -e ".[dev]"`
 
 The SDP benchmarks and the error-bound fits need a [MOSEK license](https://www.mosek.com/products/academic-licenses/) in `~/mosek/mosek.lic`.
 
-Check the installation with `python -m pytest tests`.
+Check the installation with `pytest`. The regression tests compare each plan with the one stored in `tests/golden`; run `pytest -m "not regression"` to skip them. Before opening a pull request, also run `ruff check .` and `mypy`.
 
 The ROS2 code for running hardware experiment is in [this repo](https://github.com/nexuszhan/turtlebot4_ws/tree/main). 
 

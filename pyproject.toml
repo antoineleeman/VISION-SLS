@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=65,<81"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "safe-perception-sls"
+version = "1.0"
+description = "Output-feedback system level synthesis with learned perception"
+readme = "README.md"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "casadi>=3.6.7,<3.8",
+    "cvxpy>=1.6",
+    "matplotlib>=3.9",
+    "numba>=0.61",
+    "numpy>=1.24,<2",
+    "prettytable>=3.16",
+    "scipy>=1.14",
+    "shapely>=2.0",
+]
+
+[project.optional-dependencies]
+# models with a learned perception error bound
+perception = ["drake>=1.12", "sympy>=1.14", "torch>=2.0.1", "typing-extensions"]
+# MOSEK benchmarks, needs a licence
+sdp = ["mosek>=11"]
+dev = ["mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0"]
+
+[tool.setuptools.packages.find]
+include = ["dyn*", "perception_utils*", "solver*", "util*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["regression: solves a full experiment and compares the plan with a stored one"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# Real errors everywhere. The full set applies to tests now and to each package as it is redesigned.
+select = ["E4", "E7", "E9", "F", "I", "B", "NPY", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"{dyn,expe,perception_utils,solver,util}/**" = ["E4", "E70", "E72", "E73", "E74", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
+
+[tool.mypy]
+files = ["solver", "dyn", "tests"]
+ignore_missing_imports = true
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "pydrake.*"  # its type stubs do not parse
+follow_imports = "skip"
+follow_imports_for_stubs = true
