@@ -306,8 +306,8 @@ class fast_OF_SLS(OCP_OF):
         :return:
         """
         # print('Convergence checked on nominal trajectory')
-        delta_primal = np.max(
-            self.current_iteration['primal_vec'] - self.current_iteration['previous_primal_vec'])
+        delta_primal = np.max(np.abs(
+            self.current_iteration['primal_vec'] - self.current_iteration['previous_primal_vec']))
 
         # replace the NaN values by zeros
         delta_dual = np.max(np.nan_to_num(

@@ -148,7 +148,7 @@ class SCP_OF_SLS(OCP_OF):
             sol = np.load(self.initialization_file) 
             self.current_iteration_scp['primal_x'] = sol['initial_traj']
             self.current_iteration_scp['primal_u'] = sol['initial_input']
-            self.current_iteration_scp['primal_vec'] = sol['initial_vec']
+            self.current_iteration_scp['primal_vec'] = np.concatenate([sol['initial_vec'], np.zeros((self.m.ni_f, 1))])
             self.current_iteration_scp['dual_vec'] = sol['initial_dual_vec']
             self.current_iteration_scp['cost_nominal'] = sol['initial_cost']
             
@@ -589,9 +589,9 @@ class SCP_OF_SLS(OCP_OF):
                 x_f = primal_x[:, -1]
                 cost_f = x_f @ self.Qf @ x_f
                 self.current_iteration_scp['cost_nominal'] = cost_x + cost_u + cost_f
+                self.current_iteration_scp['cost_tube'] = self.fast_SLS_solver.evaluate_tube_cost()
                 self.current_iteration_scp['cost'] = self.current_iteration_scp['cost_nominal'] + \
-                                                    solution['cost_tube']
-                self.current_iteration_scp["cost_tube"] = solution["cost_tube"]
+                                                    self.current_iteration_scp['cost_tube']
 
         # reset fast_SLS solver
         self.fast_SLS_solver.reset_solver_to_zeros()
@@ -632,8 +632,6 @@ class SCP_OF_SLS(OCP_OF):
         self.it_data = {}
         self.fast_SLS_solver.reset_solver_to_zeros()
         self.initialize_jacobian_Function()
-        self.initialize_fast_SLS_solver()
-        self.initialize_nominal_trajectory_solver()
 
     @staticmethod
     def printHeader():

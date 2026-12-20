@@ -5,13 +5,6 @@ import numpy as np
 
 
 class LTV_OF(LTV):
-    def __init__(self):
-        super().__init__()
-        self.C_list = []
-        self.F_list = []
-        self.nv = None
-        self.ny = None
-
     def __init__(self, m, N):
         super().__init__(m, N)
         ny = m.ny
@@ -19,7 +12,7 @@ class LTV_OF(LTV):
         self.nv = nv
         self.ny = ny
         self.C_list = [np.zeros((self.ny, self.nx)) for _ in range(N)]
-        self.F_list = [np.zeros((self.ny, self.nv)) for _ in range(N)]
+        self.F_list = [np.zeros((self.ny, self.nv)) for _ in range(N + 1)]
 
     def update_model(self, new_list_A, new_list_B, new_list_E, new_list_g, new_list_C, new_list_F):
         super().update_model(new_list_A, new_list_B, new_list_E, new_list_g)

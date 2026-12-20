@@ -525,8 +525,6 @@ class SCP_OF_SLS(OCP_OF):
         self.it_data = {}
         self.fast_SLS_solver.reset_solver_to_zeros()
         self.initialize_jacobian_Function()
-        self.initialize_fast_SLS_solver()
-        self.initialize_nominal_trajectory_solver()
 
     @staticmethod
     def printHeader():

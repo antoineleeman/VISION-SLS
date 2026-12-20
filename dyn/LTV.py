@@ -3,17 +3,6 @@ import numpy as np
 
 
 class LTV(Model):
-    def __init__(self):
-        super().__init__()
-        self.N = 0
-        self.A_list = []
-        self.B_list = []
-        self.E_list = []
-        self.g_list = []
-        self.G = None
-        self.Gf = None
-        self.gf = None
-
     def __init__(self, m, N):
         # m is a nonlinear model
         self.N = N

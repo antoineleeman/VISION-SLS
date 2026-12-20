@@ -27,10 +27,5 @@ def rectangle_coordinates(origin, semi_width, semi_height):
     return corners_rect
 
 
-# Example usage:
-origin = (3, 4)
-semi_width = 2
-semi_height = 1.5
-
-corners = rectangle_coordinates(origin, semi_width, semi_height)
-print("Corners of the rectangle:", corners)
+if __name__ == "__main__":
+    print("Corners of the rectangle:", rectangle_coordinates((3, 4), 2, 1.5))

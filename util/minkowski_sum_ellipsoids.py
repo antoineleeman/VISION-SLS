@@ -34,10 +34,6 @@ def convert_ellipse_to_polygon(A_matrix, num_points=100):
     return Polygon(points_all)
 
 
-from shapely.geometry import Polygon
-from shapely.ops import unary_union
-import numpy as np
-
 
 def resample_ellipse_points(ellipse_points, num_points):
     # Create a polygon from ellipse points
@@ -66,11 +62,11 @@ def minkowski_sum_ellipsoids(A_matrices, num_points=100, resample_points=100):
     m = A_matrices.shape[2]
 
     #for each A_matrix, add a small epsilon identity matrix to make it non-degenerate
-    for i in range(N):
-        A_matrices[i, :, :] += 1e-6 * np.ones((n, m)) #np.eye(n)
+    A_matrices = A_matrices + 1e-6  # not in place, the caller's matrices must not change
     #todo does not work for non-square matrices
 
     tot_polygon = convert_ellipse_to_polygon(A_matrices[0, :, :].T, num_points=num_points)
+    points_ellipsoids = np.array(tot_polygon.exterior.coords)
     for k in range(N - 1):
         current_polygon = convert_ellipse_to_polygon(A_matrices[k + 1, :, :].T, num_points=num_points)
         tot_polygon = minkowski_sum_polygons(tot_polygon, current_polygon)
@@ -87,8 +83,7 @@ if __name__ == "__main__":
     # Example A_matrices input
     A_matrices = np.array([
         [[1, 0], [0, 1]], [[0.5, 0], [0, 1]]])
-    polygon = minkowski_sum_ellipsoids(A_matrices)
-    points = np.array([list(coord) for coord in polygon.exterior.coords])
+    _, points = minkowski_sum_ellipsoids(A_matrices)
 
     fig, ax = plt.subplots()
 

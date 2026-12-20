@@ -199,24 +199,19 @@ def warmup():
     Q_reg = np.eye(nx)
     R_reg = np.eye(nu)
     Q_reg_f = np.eye(nx)
-    Q_reg_obs = np.eye(nx)
-    R_reg_obs = np.eye(ny)
-    Q_reg_f_obs = np.eye(nx)
     eta = np.zeros((N, N, ni))
     eta_f = np.zeros((N + 1, ni_f))
-    A = [np.eye(nx)] * N
-    B = [np.eye(nu)] * N
-    C = [np.eye(ny)] * N
-    E = [np.eye(nx)] * N
-    F = [np.eye(ny)] * N
-    G = np.eye(ni)
-    Gf = np.eye(ni_f)
-    I = np.ascontiguousarray(np.eye(nx))
+    A = np.ones((N, nx, nx))
+    B = np.ones((N, nx, nu))
+    C = np.ones((N, ny, nx))
+    E = np.ones((N + 1, nx, nx))
+    F = np.ones((N + 1, ny, ny))
+    G = np.ones((ni, nx + nu))
+    Gf = np.ones((ni_f, nx))
 
-    generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, 
-                                                  eta, eta_f, G, Gf)
-    generate_observer_Phi(N, nx, ny, A, C, E, F, Q_reg_obs, R_reg_obs, Q_reg_f_obs)
-    
+    generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta, eta_f, G, Gf)
+    generate_observer_Phi(N, nx, ny, A, C, E, F)
+
     Phi_xx = np.zeros((N+1, N+1, nx, nx))
     Phi_ux = np.zeros((N+1, N+1, nu, nx))
     Phi_xy = np.zeros((N+1, N+1, nx, ny))

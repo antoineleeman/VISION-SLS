@@ -269,10 +269,10 @@ class fast_OF_SLS(OCP_OF):
         if c_offset_list is not None:
             self.c_offset_list = c_offset_list
             self.solver_forward.offset_constraints(np.hstack(c_offset_list), obstacles)
-        # self._refresh_parallel_arrays()
-        self._parallel_arrays["A"] = np64_contig(self.A_list)
-        self._parallel_arrays["B"] = np64_contig(self.B_list)
-        self._parallel_arrays["E"] = np64_contig(self.E_list)
+        if self.parallel:
+            self._parallel_arrays["A"] = np64_contig(self.A_list)
+            self._parallel_arrays["B"] = np64_contig(self.B_list)
+            self._parallel_arrays["E"] = np64_contig(self.E_list)
 
     def _refresh_parallel_arrays(self):
         if not self.parallel:
@@ -329,8 +329,8 @@ class fast_OF_SLS(OCP_OF):
         :return:
         """
         # print('Convergence checked on nominal trajectory')
-        delta_primal = np.max(
-            self.current_iteration['primal_vec'] - self.current_iteration['previous_primal_vec'])
+        delta_primal = np.max(np.abs(
+            self.current_iteration['primal_vec'] - self.current_iteration['previous_primal_vec']))
 
         # replace the NaN values by zeros
         delta_dual = np.max(np.nan_to_num(
@@ -411,12 +411,12 @@ class fast_OF_SLS(OCP_OF):
             S_feedback = np.full((N + 1, N + 1, nx, nx), np.nan)
             K_feedback = np.full((N, N + 1, nu, nx), np.nan)
             for jj in range(N + 1):
-                Cost_f = G_f.T @ np.diag(self.current_iteration['eta_x_f'][jj, :]) @ G_f
+                Cost_f = G_f.T @ np.diag(self.current_iteration['eta_f'][jj, :]) @ G_f
                 S_feedback[N, jj, :, :] = Q_reg_f + Cost_f
             
             for jj in range(N):
                 for kk in range(N - 1, jj - 1, -1):
-                    Cost_k = G.T @ np.diag(self.current_iteration['eta_x'][kk, jj, :]) @ G
+                    Cost_k = G.T @ np.diag(self.current_iteration['eta'][kk, jj, :]) @ G
                     Cost_k_xx = Cost_k[:nx, :nx] + Q_reg
                     Cost_k_uu = Cost_k[nx:, nx:] + R_reg
                     K_feedback[kk, jj, :, :], S_feedback[kk, jj, :, :] \
@@ -458,7 +458,6 @@ class fast_OF_SLS(OCP_OF):
             
             # The following sequential solution is sub-optimal but can have information-gathering
             for jj in range(N + 1):
-                cost_f = G_f.T @ np.diag(self.current_iteration['eta_y_f'][jj, :]) @ G_f
                 S_obs[jj, 0, :, :] = E[0] @ E[0].T
             
             for jj in range(1, N+1):
@@ -519,20 +518,16 @@ class fast_OF_SLS(OCP_OF):
         self.current_iteration['Phi_uy_mat'] = Phi_uy_mat
 
         if self.verbose:
-            Phi_mat = np.hstack([np.vstack([Phi_xx_mat, Phi_ux_mat]), np.vstack([Phi_xy_mat, Phi_uy_mat])])
-            
-            Q_reg = np.sqrt(self.Q_reg)
-            R_reg = np.sqrt(self.R_reg)
-            Q_reg_f = np.sqrt(self.Q_reg_f)
-            error_bounds = block_diag(*self.E_list)
-            error_bounds = block_diag(error_bounds, *self.F_list)
-
-            Q_reg_blk = block_diag(np.kron(np.eye(N), Q_reg), Q_reg_f)
-            R_reg_blk = block_diag(np.kron(np.eye(N + 1), R_reg))
-
-            cost = np.linalg.norm(block_diag(Q_reg_blk, R_reg_blk) @ Phi_mat @ error_bounds, ord='fro')**2
-            self.current_iteration['cost_tube'] = cost
+            self.current_iteration['cost_tube'] = self.evaluate_tube_cost()
             self.current_iteration['cost'] = self.current_iteration['cost_tube'] + self.current_iteration['cost_nominal']
+
+    def evaluate_tube_cost(self):
+        it = self.current_iteration
+        Phi_mat = np.block([[it['Phi_xx_mat'], it['Phi_xy_mat']], [it['Phi_ux_mat'], it['Phi_uy_mat']]])
+        weights = block_diag(np.kron(np.eye(self.N), np.sqrt(self.Q_reg)), np.sqrt(self.Q_reg_f),
+                             np.kron(np.eye(self.N + 1), np.sqrt(self.R_reg)))
+        error_bounds = block_diag(*self.E_list, *self.F_list)
+        return np.linalg.norm(weights @ Phi_mat @ error_bounds, ord='fro')**2
 
     def update_tightening(self, obstacles=[], primal_pos=[]):
         """
@@ -679,9 +674,9 @@ class fast_OF_SLS(OCP_OF):
             self.C_list = new_list_C
         if new_list_F is not None:
             self.F_list = new_list_F
-        # self._refresh_parallel_arrays()
-        self._parallel_arrays["C"] = np64_contig(self.C_list)
-        self._parallel_arrays["F"] = np64_contig(self.F_list)
+        if self.parallel:
+            self._parallel_arrays["C"] = np64_contig(self.C_list)
+            self._parallel_arrays["F"] = np64_contig(self.F_list)
     
     def initialize_tube_cost_fun(self,
             A_fun,  # list of length N of casadi.Function, each: y -> A_k(z,v) ∈ ℝⁿˣⁿ
