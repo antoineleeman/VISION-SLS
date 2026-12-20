@@ -1,7 +1,7 @@
 import numpy as np
 from dyn.model import Model
 import casadi as ca
-import os
+import os, sys
 
 base_path = os.path.dirname(__file__)
 
@@ -55,7 +55,8 @@ class G1(Model):
         self.E = 5e-2 * np.eye(self.nx) 
         self.nw = self.nx
         
-        self.ddyn_fun = ca.external("G1_ddyn", os.path.join(base_path, "G1_ddyn.so"), 
+        lib = "G1_ddyn.dylib" if sys.platform == "darwin" else "G1_ddyn.so"
+        self.ddyn_fun = ca.external("G1_ddyn", os.path.join(base_path, lib), 
                                     {"enable_forward": True, "enable_reverse": True})
 
     def ddyn(self, x, u, w=None, h=0.05):

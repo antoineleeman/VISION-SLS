@@ -1,15 +1,14 @@
 """
 It's recommended to install pinocchio in another environment and run this script.
 After getting the G1_ddyn.c, run the following command to get .so file
-gcc -fPIC -shared G1_ddyn.c -o G1_ddyn.so
+Linux: gcc -fPIC -shared G1_ddyn.c -o G1_ddyn.so
+macOS: clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 """
 
 import numpy as np
-from model import Model
 import casadi as ca
 import pinocchio as pin
 import pinocchio.casadi as cpin 
-from pinocchio.visualize import MeshcatVisualizer as Mviz
 import time, os
 
 def make_rk4_dynamics(model, data, dt):

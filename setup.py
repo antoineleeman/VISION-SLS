@@ -1,12 +1,8 @@
-from setuptools import setup, find_packages
-from pathlib import Path
-import os
-
-repo_root = Path(__file__).resolve().parent
+from setuptools import setup, find_namespace_packages
 
 setup(
     name='safe-perception-sls',
     version='1.0',
-    packages=find_packages(repo_root),
+    packages=find_namespace_packages(include=["dyn*", "perception_utils*", "solver*", "util*"]),
     install_requires=[],
 )

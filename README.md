@@ -2,13 +2,16 @@
 
 1. Clone the repository and fetch branches:
    - `git clone --single-branch --branch main https://github.com/trustworthyrobotics/VISION-SLS.git`
-   - `cd Safe-Perception-SLS`
+   - `cd VISION-SLS`
 
 2. Create a Conda environment and install dependencies:
-   - `conda env create -f safe-percpetion-sls.yml`
+   - Linux: `conda env create -f safe-perception-sls.yml && conda activate safe-perception-sls`
+   - macOS (Apple silicon): `conda env create -f environment-macos.yml && conda activate vision-sls`
    - `pip install -e .`
 
-Note: We only tested the setup in Ubuntu 22 OS and cannot guarantee it will work on other systems. 
+The SDP benchmarks and the error-bound fits need a [MOSEK license](https://www.mosek.com/products/academic-licenses/) in `~/mosek/mosek.lic`.
+
+Check the installation with `python -m pytest tests`.
 
 The ROS2 code for running hardware experiment is in [this repo](https://github.com/nexuszhan/turtlebot4_ws/tree/main). 
 
@@ -20,9 +23,33 @@ The expe directory contains code for running experiments.
    - main_*.py runs our robust MPC algorithm and saves the plan to a .npz file
    - run_*.py runs the plan in a simulated environment
 
-The perception_utils directory contains functions for percpetion. 
+The perception_utils directory contains functions for perception. 
 
 The solver directory contains implementation of our method. 
+
+## Running the Experiments
+
+Run each script from its own folder, for example:
+
+```
+cd expe/parking_lot
+python main_parking_lot.py              # plan
+python run_parking_lot_dino.py          # closed-loop rollouts with DINOv2 in PyBullet (opens a window)
+```
+
+The parking lot and quadrotor scripts take an optional variant, `ours` (default), `CE` (certainty equivalent) or `nonrobust`.
+The rollout scripts also take the number of rollouts, for example `python run_parking_lot_dino.py nonrobust 5`.
+The baseline plots (`parking_lot/plot.py`, `quad_perception/plot_with_baselines.py`) need the plans of all three variants and the rollouts of `ours` and `nonrobust`.
+
+The humanoid scripts need compiled G1 dynamics. The repository has the Linux version (`dyn/G1/G1_ddyn.so`). On macOS, build `G1_ddyn.dylib` once, with Pinocchio in its own environment:
+
+```
+conda create -n pinocchio -c conda-forge python=3.10 pinocchio casadi
+conda activate pinocchio
+cd dyn/G1
+python generate_ddyn.py
+clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
+```
 
 ## Tips
 
