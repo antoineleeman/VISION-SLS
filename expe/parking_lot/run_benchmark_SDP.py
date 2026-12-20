@@ -3,12 +3,12 @@ import casadi as ca
 from matplotlib import pyplot as plt
 import time, os
 
-from solver.SCP_OF_SLS_SDP import SCP_OF_SLS
-from dyn.unicycle_of_perception import Unicycle_OF
-from util.footnote import add_footnote_time
+from vision_sls.solver.SCP_OF_SLS_SDP import SCP_OF_SLS
+from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+from vision_sls.util.footnote import add_footnote_time
 
 import cProfile, pstats
-from util.profile import show_func_runtimes_SDP
+from vision_sls.util.profile import show_func_runtimes_SDP
 
 def main():
     name = "Unicycle_OF_Perception_SDP"

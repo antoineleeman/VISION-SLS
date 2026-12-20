@@ -1,9 +1,9 @@
 import numpy as np
 from scipy.linalg import block_diag
 
-from dyn.light_dark_of import LightDark_OF
-from solver.parallel_riccati import warmup
-from solver.SCP_OF_SLS import SCP_OF_SLS
+from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.solver.parallel_riccati import warmup
+from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 
 
 def solve(parallel, repeat=1):

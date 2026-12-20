@@ -8,7 +8,7 @@ import matplotlib.patches as patches
 
 base_path = os.path.dirname(__file__)
 
-from dyn.quad_10d_of_perception import Quad10d_OF
+from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 m = Quad10d_OF()
 m.dt = 0.15
 

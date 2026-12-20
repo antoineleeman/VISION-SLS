@@ -24,11 +24,11 @@ import matplotlib.pyplot as plt
 from matplotlib import patches
 import time
 from omegaconf import DictConfig, OmegaConf
-from perception_utils.losses import *
-from perception_utils.networks import *
-from perception_utils.datasets import *
-from perception_utils.utils import *
-from perception_utils.train import train_network
+from vision_sls.perception_utils.losses import *
+from vision_sls.perception_utils.networks import *
+from vision_sls.perception_utils.datasets import *
+from vision_sls.perception_utils.utils import *
+from vision_sls.perception_utils.train import train_network
 import os
 
 base_path = os.path.dirname(__file__)

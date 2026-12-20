@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.linalg import solve_discrete_are
 
-from solver.parallel_riccati import generate_observer_Phi, generate_state_Phi
+from vision_sls.solver.parallel_riccati import generate_observer_Phi, generate_state_Phi
 
 N, NX, NU, NY = 80, 3, 2, 2
 

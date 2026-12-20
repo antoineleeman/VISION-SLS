@@ -1,11 +1,11 @@
-from dyn.turtlebot_of import Turtlebot_OF
+from vision_sls.dyn.turtlebot_of import Turtlebot_OF
 import numpy as np
-from solver.SCP_OF_SLS import SCP_OF_SLS
+from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 from datetime import datetime
 import os
 import time
 from matplotlib import pyplot as plt
-from util.footnote import add_footnote_time
+from vision_sls.util.footnote import add_footnote_time
 import matplotlib.gridspec as gridspec
 from PIL import Image, ImageDraw
 

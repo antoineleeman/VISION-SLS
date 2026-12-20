@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from dyn.light_dark_of import LightDark_OF
-from dyn.quad_10d import Quad10d
-from dyn.unicycle import Unicycle
+from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.dyn.quad_10d import Quad10d
+from vision_sls.dyn.unicycle import Unicycle
 
 
 @pytest.mark.parametrize("model", [Unicycle(), Quad10d()], ids=lambda m: type(m).__name__)

@@ -1,4 +1,4 @@
-from util.plot_3d import *
+from vision_sls.util.plot_3d import *
 import os
 import numpy as np
 from matplotlib import pyplot as plt

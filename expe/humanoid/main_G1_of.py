@@ -1,14 +1,14 @@
-from dyn.G1.G1_of import G1OF
+from vision_sls.dyn.G1.G1_of import G1OF
 import numpy as np
-from solver.SCP_OF_SLS import SCP_OF_SLS
+from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 from datetime import datetime
 import os
 import time
 from matplotlib import pyplot as plt
-from util.footnote import add_footnote_time
+from vision_sls.util.footnote import add_footnote_time
 
-from util.plot import *
-from util.sanity_checks import *
+from vision_sls.util.plot import *
+from vision_sls.util.sanity_checks import *
 
 if __name__ == '__main__':
     name = "G1_OF"

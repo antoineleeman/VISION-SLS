@@ -7,7 +7,7 @@ import os
 from PIL import Image, ImageDraw
 from matplotlib.gridspec import GridSpec
 
-from dyn.unicycle_of_perception import Unicycle_OF
+from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 
 plt.rcParams.update({
     "text.usetex": True,

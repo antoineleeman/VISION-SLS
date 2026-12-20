@@ -18,5 +18,5 @@ expe/parking_lot/checkpoints/
 expe/*/data/rollout*.npz
 expe/parking_lot/data/unicycle_of_perception*.npz
 expe/quad_perception/data/quad10d_perception*.npz
-dyn/G1/G1_ddyn.c
-dyn/G1/G1_ddyn.dylib
+src/vision_sls/dyn/G1/G1_ddyn.c
+src/vision_sls/dyn/G1/G1_ddyn.dylib

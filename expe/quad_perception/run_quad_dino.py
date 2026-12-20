@@ -1,17 +1,17 @@
-from perception_utils.networks import *
+from vision_sls.perception_utils.networks import *
 import numpy as np
 from pathlib import Path
 import yaml
 from dotmap import DotMap
 from pydrake.all import Variables, MathematicalProgram
 import pydrake.symbolic as sym
-from util.symbolic_utils import sym_to_pytorch
+from vision_sls.util.symbolic_utils import sym_to_pytorch
 import pybullet as p
 import pybullet_data
 from pybullet_utils import bullet_client as bc
 import os, sys
 from pybullet_envs.bullet import racecar
-from perception_utils.eval_dino import *
+from vision_sls.perception_utils.eval_dino import *
 # from torchvision import transforms
 import shutil
 import time
@@ -147,7 +147,7 @@ def dino_fn(x):
     nn_descriptor = dcn(dino_feature_reduction(descriptor.to(device)))
     return nn_descriptor, rgb_im[:,:,:-1]
 
-from dyn.quad_10d_of_perception import Quad10d_OF
+from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 m = Quad10d_OF()
 m.dt = 0.15
 x_max = m.g[:m.nx]

@@ -1,11 +1,12 @@
-from perception_utils.networks import *
+from vision_sls.perception_utils.networks import *
 import numpy as np
 from pathlib import Path
 import pybullet as p
 import pybullet_data
 from pybullet_utils import bullet_client as bc
 import os
-from perception_utils.eval_dino import *
+from vision_sls.dyn import G1
+from vision_sls.perception_utils.eval_dino import *
 # from torchvision import transforms
 import shutil
 import time
@@ -47,8 +48,8 @@ env.setTimeStep(1/240)
 urdfRoot = pybullet_data.getDataPath()
 plane = env.loadURDF(os.path.join(urdfRoot, "plane.urdf"))
 env.setGravity(0, 0, 0)
-repo_root = Path(__file__).resolve().parents[2]
-robot = env.loadURDF(os.path.join(repo_root, "dyn/G1/g1_23dof.urdf"), globalScaling=0.5)
+g1_dir = Path(G1.__path__[0])
+robot = env.loadURDF(str(g1_dir / "g1_23dof.urdf"), globalScaling=0.5)
 
 joint_mapping = np.array([1,2,3,4,5,6, 
                           7,8,9,10,11,12,
@@ -59,7 +60,7 @@ joint_mapping = np.array([1,2,3,4,5,6,
 settle(env)
 
 from scipy.spatial.transform import Rotation as R
-from dyn.G1.G1_of import G1OF
+from vision_sls.dyn.G1.G1_of import G1OF
 m = G1OF()
 x_min = -m.g[m.nx+m.nu:m.nx*2+m.nu]
 x_max = m.g[:m.nx]

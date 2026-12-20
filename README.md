@@ -17,15 +17,17 @@ The ROS2 code for running hardware experiment is in [this repo](https://github.c
 
 ## Introduction to Repo Layout
 
-The dyn directory contains the definitions of dynamics used in the experiments.
+The code is one package, `vision_sls`, in `src/vision_sls`:
+   - `dyn`: dynamics and measurement models used in the experiments
+   - `solver`: our method
+   - `perception_utils`: perception networks, datasets and training
+   - `util`: plots, checks and geometry
+
+The old import paths (`from solver.SCP_OF_SLS import ...`) still work, with a deprecation warning. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
 
 The expe directory contains code for running experiments. 
    - main_*.py runs our robust MPC algorithm and saves the plan to a .npz file
    - run_*.py runs the plan in a simulated environment
-
-The perception_utils directory contains functions for perception. 
-
-The solver directory contains implementation of our method. 
 
 ## Running the Experiments
 
@@ -41,12 +43,12 @@ The parking lot and quadrotor scripts take an optional variant, `ours` (default)
 The rollout scripts also take the number of rollouts, for example `python run_parking_lot_dino.py nonrobust 5`.
 The baseline plots (`parking_lot/plot.py`, `quad_perception/plot_with_baselines.py`) need the plans of all three variants and the rollouts of `ours` and `nonrobust`.
 
-The humanoid scripts need compiled G1 dynamics. The repository has the Linux version (`dyn/G1/G1_ddyn.so`). On macOS, build `G1_ddyn.dylib` once, with Pinocchio in its own environment:
+The humanoid scripts need compiled G1 dynamics. The repository has the Linux version (`src/vision_sls/dyn/G1/G1_ddyn.so`). On macOS, build `G1_ddyn.dylib` once, with Pinocchio in its own environment:
 
 ```
 conda create -n pinocchio -c conda-forge python=3.10 pinocchio casadi
 conda activate pinocchio
-cd dyn/G1
+cd src/vision_sls/dyn/G1
 python generate_ddyn.py
 clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 ```

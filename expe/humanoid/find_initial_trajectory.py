@@ -1,5 +1,5 @@
-from dyn.G1.G1_of import G1OF
-from solver.nlp_multi_goal import NLP
+from vision_sls.dyn.G1.G1_of import G1OF
+from vision_sls.solver.nlp_multi_goal import NLP
 import numpy as np
 
 data = np.load("data/reference_traj_G1_extracted.npz")

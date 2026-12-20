@@ -6,7 +6,7 @@ import numpy as np
 import os
 from PIL import Image, ImageDraw
 
-from dyn.light_dark_of import LightDark_OF
+from vision_sls.dyn.light_dark_of import LightDark_OF
 
 m = LightDark_OF()
 base_path = os.path.dirname(__file__)

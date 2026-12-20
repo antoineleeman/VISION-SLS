@@ -1,18 +1,18 @@
-from dyn.quad_10d_of_perception import Quad10d_OF
+from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 import numpy as np
-from solver.SCP_OF_SLS import SCP_OF_SLS
+from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 from datetime import datetime
 import os, sys
 import time
 from matplotlib import pyplot as plt
-from util.footnote import add_footnote_time
+from vision_sls.util.footnote import add_footnote_time
 
-from util.plot import *
-from util.sanity_checks import *
+from vision_sls.util.plot import *
+from vision_sls.util.sanity_checks import *
 import time
 
 import cProfile
-from util.profile import show_func_runtimes
+from vision_sls.util.profile import show_func_runtimes
 
 def main():
     variant = sys.argv[1] if len(sys.argv) > 1 else "ours"  # ours, CE or nonrobust

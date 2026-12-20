@@ -3,11 +3,11 @@ import casadi as ca
 from matplotlib import pyplot as plt
 import time, os
 
-from solver.SCP_OF_SLS_SDP import SCP_OF_SLS
-from dyn.light_dark_of import LightDark_OF
+from vision_sls.solver.SCP_OF_SLS_SDP import SCP_OF_SLS
+from vision_sls.dyn.light_dark_of import LightDark_OF
 
 import cProfile
-from util.profile import show_func_runtimes_SDP
+from vision_sls.util.profile import show_func_runtimes_SDP
 
 def main():
      # Setup white-dark
