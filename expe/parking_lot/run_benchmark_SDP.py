@@ -8,10 +8,10 @@ from dyn.unicycle_of_perception import Unicycle_OF
 from util.footnote import add_footnote_time
 
 import cProfile, pstats
-from util.profile import show_func_runtimes_benchmark
+from util.profile import show_func_runtimes_SDP
 
 def main():
-    name = "Unicycle_OF_Perception"
+    name = "Unicycle_OF_Perception_SDP"
     
     m = Unicycle_OF()
 
@@ -137,6 +137,6 @@ if __name__ == "__main__":
     
     if show_profile:
         cProfile.run("main()", profile_file_name)
-        show_func_runtimes_benchmark(profile_file_name)
+        show_func_runtimes_SDP(profile_file_name)
     else:
         main()

@@ -51,7 +51,7 @@ def loss_uni(net, z_dino, x, params=None, epoch=None):
 
 def main():
     params = OmegaConf.load("config/learn_model.yaml")
-    if torch.has_cuda and params.device == 'cuda':
+    if torch.cuda.is_available() and params.device == 'cuda':
         device = torch.device('cuda')
     else:
         device = torch.device('cpu')

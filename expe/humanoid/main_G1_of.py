@@ -53,7 +53,7 @@ if __name__ == '__main__':
                         certainty_equivalent=True,
                         parallel=parallel,
                         non_robust=False,
-                        verbose=verbose
+                        verbose=verbose,
                         initialization_file="data/G1_4.npz")
 
     # Disable verbose output for cleaner test

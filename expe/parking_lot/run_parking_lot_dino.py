@@ -5,11 +5,11 @@ import yaml
 from dotmap import DotMap
 from pydrake.all import Variables, MathematicalProgram
 import pydrake.symbolic as sym
-from perception_utils.symbolic_utils import sym_to_pytorch
+from util.symbolic_utils import sym_to_pytorch
 import pybullet as p
 import pybullet_data
 from pybullet_utils import bullet_client as bc
-import os
+import os, sys
 from pybullet_envs.bullet import racecar
 from perception_utils.eval_dino import *
 # from torchvision import transforms
@@ -22,7 +22,7 @@ base_path = os.path.dirname(__file__)
 load_path = os.path.join(base_path, 'data/learn_model_error_observability.yaml')
 conf = yaml.safe_load(Path(load_path).read_text())
 params = DotMap(conf)
-device = 'cuda' if torch.cuda.is_available() else "cpu"
+device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 dino_feature_reduction = SupervisedDinoObservabilityLargeUnicycle(params.model).to(device) # p in paper
 if params.train.load_ckpt_bound is not None:
     checkpoint = torch.load(os.path.join(base_path, "data/unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"), map_location=device)
@@ -135,16 +135,15 @@ x0_all = [np.array([-2.1, -1.75, np.pi/2, 0.]), np.array([-2.5, -1.5, 0., 0.]), 
 state_offset = np.array([3., 0., 0., 0.])
 
 eval_idx = 0
-# data = np.load(os.path.join(base_path, "data/unicycle_of_perception.npz")) 
-# data = np.load(os.path.join(base_path, "data/unicycle_of_perception_unrobust.npz")) 
-# data = np.load(os.path.join(base_path, "data/unicycle_of_perception_no_info_gather.npz")) 
+variant = sys.argv[1] if len(sys.argv) > 1 else "ours"  # ours, CE or nonrobust
+tag = "" if variant == "ours" else variant + "_"
+frame_dir = "video_frames" if variant == "ours" else "video_frames_" + variant
+os.makedirs(frame_dir, exist_ok=True)
 x0 = x0_all[eval_idx]
 x_min_f = x_min_f_all[eval_idx]
 x_max_f = x_max_f_all[eval_idx]
 m.gf = np.concatenate((x_max_f, -x_min_f))
-data = np.load(os.path.join(base_path, f"data/unicycle_of_perception_{eval_idx}.npz"))
-# data = np.load(os.path.join(base_path, f"data/unicycle_of_perception_unrobust_{eval_idx}.npz"))
-# data = np.load(os.path.join(base_path, f"data/unicycle_of_perception_CE_{eval_idx}.npz"))
+data = np.load(os.path.join(base_path, f"data/unicycle_of_perception_{tag}{eval_idx}.npz"))
 primal_x = data["nominal_traj"]
 primal_u = data["nominal_input"]
 Phi_xx = data["Phi_xx"]
@@ -155,7 +154,7 @@ tube = data["backoff"]
 tube_f = data["backoff_f"]
 K_mat = Phi_uy - Phi_ux @ np.linalg.inv(Phi_xx) @ Phi_xy
 
-ROLLOUT_NUM = 50
+ROLLOUT_NUM = int(sys.argv[2]) if len(sys.argv) > 2 else 50
 rollout_states = np.zeros((ROLLOUT_NUM, m.nx, N+1))
 rollout_states_open = np.zeros((ROLLOUT_NUM, m.nx, N+1))
 feedback_error = 0.
@@ -215,7 +214,8 @@ for rollout in range(ROLLOUT_NUM):
         states[:,t] = np.squeeze(m.ddyn(states[:,t-1], u, disturbance_state[:,t-1], m.dt))
 
         feedback_error += np.linalg.norm(states[:,t] - primal_x[:,t])
-        # plt.imsave(f"video_frames_nonrobust2/frame_{t-1:03d}.png", rgb_im)
+        if rollout == 0:  # used by the baseline plot
+            plt.imsave(f"{frame_dir}/frame_{t-1:03d}.png", rgb_im)
     rollout_states[rollout, :, :] = states.copy()
     feedback_error_terminal += np.linalg.norm(states[:,-1] - primal_x[:,-1])
     
@@ -246,7 +246,7 @@ for rollout in range(ROLLOUT_NUM):
     # openloop_error_terminal += np.linalg.norm(states_open[:,-1] - primal_x[:,-1])
     # rollout_states_open[rollout, ...] = states_open.copy()
 
-np.savez(f"data/rollout_{eval_idx}.npz", 
+np.savez(f"data/rollout_{tag}{eval_idx}.npz", 
          rollout_states=rollout_states,
          rollout_states_open=rollout_states_open,
          feedback_error=feedback_error,

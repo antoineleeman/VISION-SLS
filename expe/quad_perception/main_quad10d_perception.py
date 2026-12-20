@@ -2,7 +2,7 @@ from dyn.quad_10d_of_perception import Quad10d_OF
 import numpy as np
 from solver.SCP_OF_SLS import SCP_OF_SLS
 from datetime import datetime
-import os
+import os, sys
 import time
 from matplotlib import pyplot as plt
 from util.footnote import add_footnote_time
@@ -15,7 +15,9 @@ import cProfile
 from util.profile import show_func_runtimes
 
 def main():
-    name = "Quad10d_OF_Perception"
+    variant = sys.argv[1] if len(sys.argv) > 1 else "ours"  # ours, CE or nonrobust
+    tag = "" if variant == "ours" else variant + "_"
+    name = tag + "Quad10d_OF_Perception"
     
     m = Quad10d_OF()
 
@@ -40,8 +42,8 @@ def main():
                         H_reg_coef=1e-6,
                         parallel=parallel,
                         obstacles=obstacles,
-                        certainty_equivalent=False,
-                        non_robust=False,
+                        certainty_equivalent=variant == "CE",
+                        non_robust=variant == "nonrobust",
                         verbose=verbose)
 
     # Disable verbose output for cleaner test
@@ -160,7 +162,7 @@ def main():
     plt.close()
 
     os.makedirs("data", exist_ok=True)
-    np.savez(f"data/quad10d_perception_{idx}.npz", 
+    np.savez(f"data/quad10d_perception_{tag}{idx}.npz", 
          nominal_traj=np.array(solution["primal_x"]),
          nominal_input=np.array(solution["primal_u"]),
          initial_traj=np.array(solution["initial_x"]),

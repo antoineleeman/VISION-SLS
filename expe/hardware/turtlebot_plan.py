@@ -91,6 +91,7 @@ if __name__ == '__main__':
 
     # Save the plot
     plt.tight_layout()
+    os.makedirs("imgs", exist_ok=True)
     file_path = "imgs/" + name + ".png"
     plt.savefig(file_path, format="png", dpi=300, bbox_inches='tight')
     plt.close()

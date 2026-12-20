@@ -366,6 +366,7 @@ axes[3][1].grid(True, linestyle='--', linewidth=0.6, alpha=0.4)
 
 # file_path = "imgs/parking_lot_full.pdf"
 # plt.savefig(file_path, format="pdf", bbox_inches='tight')
+os.makedirs("imgs", exist_ok=True)
 file_path = "imgs/parking_lot_full.png"
 plt.savefig(file_path, format="png", bbox_inches='tight')
 

@@ -30,11 +30,7 @@ solver = NLP(N, Q, R, m, Qf, [])
 
 x0 = x_ref[0,:]
 
-goals = []
-for i in range(1, x_ref.shape[0]):
-    goals.append(x_ref[i,:])
-
-sol = solver.solve(x0, goals)
+sol = solver.solve(x0, x_ref)
 
 print("Unitree G1: ", sol["success"])
 

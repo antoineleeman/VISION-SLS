@@ -5,11 +5,11 @@ import yaml
 from dotmap import DotMap
 from pydrake.all import Variables, MathematicalProgram
 import pydrake.symbolic as sym
-from perception_utils.symbolic_utils import sym_to_pytorch
+from util.symbolic_utils import sym_to_pytorch
 import pybullet as p
 import pybullet_data
 from pybullet_utils import bullet_client as bc
-import os
+import os, sys
 from pybullet_envs.bullet import racecar
 from perception_utils.eval_dino import *
 # from torchvision import transforms
@@ -22,7 +22,7 @@ base_path = os.path.dirname(__file__)
 load_path = os.path.join(base_path, "data/learn_model_error_observability.yaml")
 conf = yaml.safe_load(Path(load_path).read_text())
 params = DotMap(conf)
-device = 'cuda' if torch.cuda.is_available() else "cpu"
+device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 dino_feature_reduction = SupervisedDinoObservabilityLarge(params.model).to(device) # p in paper
 checkpoint = torch.load(os.path.join(base_path, "data/quad10d_checkpoint_observability_ft_2000000_snowdensev4.pt"), map_location=device)
 checkpoint_clean = checkpoint["C"]
@@ -218,6 +218,10 @@ xG_all = [
 # avg: 100, 0; 29.47, 92.8; 100, 0
 
 eval_idx = 0
+variant = sys.argv[1] if len(sys.argv) > 1 else "ours"  # ours, CE or nonrobust
+tag = "" if variant == "ours" else variant + "_"
+frame_dir = "video_frames" if variant == "ours" else "video_frames_" + variant
+os.makedirs(frame_dir, exist_ok=True)
 x0 = x0_all[eval_idx]
 xG = xG_all[eval_idx] 
 
@@ -228,9 +232,7 @@ obstacle_r2 = np.array([obs[1] * obs[1] for obs in obstacles])
 
 delay = True
 N = 35 
-data = np.load(f"data/quad10d_perception_{eval_idx}.npz")
-# data = np.load(f"data/quad10d_perception_nonrobust_{eval_idx}.npz")
-# data = np.load(f"data/quad10d_perception_CE_{eval_idx}.npz")
+data = np.load(f"data/quad10d_perception_{tag}{eval_idx}.npz")
 primal_x = data["nominal_traj"]
 primal_u = data["nominal_input"]
 Phi_xx = data["Phi_xx"]
@@ -242,7 +244,7 @@ tube_f = data["backoff_f"]
 tubes = np.vstack([tube[:,:m.nx], tube_f[:m.nx]])
 K_mat = Phi_uy - Phi_ux @ np.linalg.inv(Phi_xx) @ Phi_xy
 
-ROLLOUT_NUM = 50
+ROLLOUT_NUM = int(sys.argv[2]) if len(sys.argv) > 2 else 50
 inference_times = []
 avg_inference_time = 0.
 rollout_states = np.zeros((ROLLOUT_NUM, m.nx, N+1))
@@ -298,7 +300,8 @@ for rollout in range(ROLLOUT_NUM):
         
         states[:,t] = np.squeeze(m.ddyn(states[:,t-1], u, disturbance_state[:,t-1], m.dt))
         feedback_error += np.linalg.norm(states[:,t] - primal_x[:,t])
-        # plt.imsave(f"video_frames_nonrobust/frame_{t-1:03d}.png", rgb_im)
+        if rollout == 0:  # used by the baseline plot
+            plt.imsave(f"{frame_dir}/frame_{t-1:03d}.png", rgb_im)
         
     rollout_states[rollout, :, :] = states.copy()
     feedback_error_terminal += np.linalg.norm(states[:,-1] - primal_x[:,-1])
@@ -331,7 +334,7 @@ for rollout in range(ROLLOUT_NUM):
     constr_violation += int((not path_in_bounds) or (not final_in_bounds) or collides)
 
 avg_inference_time = np.mean(inference_times)
-np.savez(f"data/rollout_{eval_idx}.npz", 
+np.savez(f"data/rollout_{tag}{eval_idx}.npz", 
          rollout_states=rollout_states,
          rollout_states_open=rollout_states_open,
          feedback_error=feedback_error,

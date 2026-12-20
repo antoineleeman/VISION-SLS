@@ -111,6 +111,7 @@ for row in range(2):
         ax.axis("off")
         axes.append(ax)
 
+os.makedirs("imgs", exist_ok=True)
 fig.savefig("imgs/quad_perception.png", format="png", dpi=300, bbox_inches='tight')
 # fig.savefig("imgs/quad_perception.pdf", format="pdf", dpi=300, bbox_inches='tight')
 

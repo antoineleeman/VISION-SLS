@@ -96,7 +96,8 @@ if __name__ == '__main__':
             ax = fig.add_subplot(gs[row, col])
             t = plot_steps.pop()
             file = f"obs_imgs_DINO_1_6/frame_{t:03d}.png"
-            ax.imshow(np.asarray(Image.open(file)))
+            if os.path.exists(file):  # camera frames are not part of the repo
+                ax.imshow(np.asarray(Image.open(file)))
             ax.set_title(f"step={t:d}")
             ax.axis("off")
             axs.append(ax)
@@ -105,6 +106,7 @@ if __name__ == '__main__':
     # plt.tight_layout()
     # file_path = "imgs/" + "turtlebot_rollout" + ".pdf"
     # plt.savefig(file_path, format="pdf", dpi=300, bbox_inches='tight')
+    os.makedirs("imgs", exist_ok=True)
     file_path = "imgs/" + "turtlebot_rollout" + ".png"
     plt.savefig(file_path, format="png", dpi=300, bbox_inches='tight')
     # plt.close()

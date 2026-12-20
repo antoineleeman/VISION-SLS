@@ -87,4 +87,5 @@ for idx in range(m.nx):
 axes[0, 0].legend(loc='best')
 
 # fig.savefig("imgs/rollout.pdf", format="pdf", dpi=300)
+os.makedirs("imgs", exist_ok=True)
 fig.savefig("imgs/rollout.png", format="png", dpi=300)

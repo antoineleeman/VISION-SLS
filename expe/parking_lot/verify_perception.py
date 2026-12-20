@@ -5,7 +5,7 @@ import yaml
 from dotmap import DotMap
 from pydrake.all import Variables, MathematicalProgram
 import pydrake.symbolic as sym
-from perception_utils.symbolic_utils import sym_to_pytorch
+from util.symbolic_utils import sym_to_pytorch
 import pybullet as p
 import pybullet_data
 from pybullet_utils import bullet_client as bc
@@ -22,7 +22,7 @@ base_path = os.path.dirname(__file__)
 load_path = os.path.join(base_path, 'data/learn_model_error_observability.yaml')
 conf = yaml.safe_load(Path(load_path).read_text())
 params = DotMap(conf)
-device = 'cuda' if torch.cuda.is_available() else "cpu"
+device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 dino_feature_reduction = SupervisedDinoObservabilityLargeUnicycle(params.model).to(device)
 if params.train.load_ckpt_bound is not None:
     checkpoint = torch.load(os.path.join(base_path, "data/unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"), map_location=device)
@@ -159,17 +159,17 @@ for t in range(size_validation_set):
     Y_hat[:, t]  = y_hat
     Y_lin[:, t]  = y_lin
     Res[:, t]    = residual
-    Norm_res[t]  = np.max(residual) #np.linalg.norm(residual)
+    Norm_res[t]  = np.max(np.abs(residual)) #np.linalg.norm(residual)
     V_vals[t]    = V_val
 
     # print(f"[t={t}] ||res||={np.linalg.norm(residual):.6g}, V(residual)={V_val:.6g}")
-    # print(f"[t={t}] ||res||={np.max(residual):.6g}, V(residual)={V_val:.6g}")
+    # print(f"[t={t}] ||res||={np.max(np.abs(residual)):.6g}, V(residual)={V_val:.6g}")
 
     if Norm_res[t] > V_vals[t]:
         print(f"evaluated state: ", x)
         print("reduced model observation: ", y_hat)
         print("linear model observation: ", y_lin)
-        print(f"[t={t}] ||res||={np.max(residual):.6g}, V(residual)={V_val:.6g}")
+        print(f"[t={t}] ||res||={np.max(np.abs(residual)):.6g}, V(residual)={V_val:.6g}")
         print("wrong error bound")
     else:
         over_bound += 1

@@ -1,6 +1,6 @@
 from pydrake.solvers import IpoptSolver, SnoptSolver, GurobiSolver, MosekSolver, \
     MathematicalProgram, SolverOptions, CommonSolverOption
-from pydrake.math import eq, le, ge, matmul
+from pydrake.math import eq, le, ge
 from pydrake.all import Variables
 import pydrake.symbolic as sym
 import pydrake
@@ -20,13 +20,6 @@ from perception_utils.train import train_network
 import cvxpy as cp
 
 base_path = os.path.dirname(__file__)
-
-if sys.platform == 'linux':
-    os.environ["GRB_LICENSE_FILE"] = "/home/nexus/gurobi.lic"
-    # os.environ["MOSEKLM_LICENSE_FILE"] = "/home/gchou/mosek/mosek.lic"
-else:
-    os.environ["GRB_LICENSE_FILE"] = "/Users/glenchou/gurobi.lic"
-    os.environ["MOSEKLM_LICENSE_FILE"] = "/Users/glenchou/mosek/mosek.lic"
 
 def visualize_fit(load_path):
     load_path_orig = load_path
@@ -64,7 +57,7 @@ def main():
     params = OmegaConf.load("config/learn_model_error_observability.yaml")
     save_path = os.path.join(base_path, "checkpoints/turtlebot_error_bound")
     # load data
-    if torch.has_cuda and params.device == 'cuda':
+    if torch.cuda.is_available() and params.device == 'cuda':
         device = torch.device('cuda')
     else:
         device = torch.device('cpu')
@@ -97,15 +90,11 @@ def main():
     data_err.data_err = data_err.data_err.detach().to(device).float().reshape(data_err.data_err.shape[0], 1)
     data_error = dcn(error)
     data_x = dcn(data_err.data_x)
-    inds_keep = np.random.choice(np.arange(data_x.shape[0]), 500, replace=False)
-    data_error = data_error[inds_keep]
-    data_x = data_x[inds_keep]
-    # print(data_error)
     data_error = data_error.reshape(-1)
-    # print(data_error.shape)
+    inds_keep = np.random.choice(np.arange(data_x.shape[0]), 500, replace=False)
     inds_not_keep = np.setdiff1d(np.arange(data_x.shape[0]), inds_keep)
-    data_x_eval = data_x[inds_not_keep]
-    data_error_eval = data_error[inds_not_keep]
+    data_x_eval, data_error_eval = data_x[inds_not_keep], data_error[inds_not_keep]
+    data_x, data_error = data_x[inds_keep], data_error[inds_keep]
 
     # form optimization problem
     # define variables
@@ -190,12 +179,11 @@ def main():
 
                 prob = cp.Problem(objective, constraints)
 
-                # Solve with Gurobi; TimeLimit matches your pydrake options
-                prob.solve(solver=cp.GUROBI, verbose=False, TimeLimit=120)
+                prob.solve(solver=cp.MOSEK, mosek_params={"MSK_DPAR_MIO_MAX_TIME": 120})
                 
                 # if prob.status not in ["optimal", "optimal_inaccurate"]:
                 #     continue
-                if prob.status in ["infeasible", "unbounded"]:
+                if theta.value is None:
                     continue
                 
                 obj_val = prob.value
@@ -204,14 +192,14 @@ def main():
                 z_val = z_var.value
                 q_val = q_var.value
 
-                pred_val = theta_val @ mons_val
+                pred_val = np.maximum(theta_val @ mons_val, theta_bias_val)
                 print("objective {:.3f} with {:} preds smaller than actual error".format(obj_val, np.sum(pred_val < data_error)))
 
                 mons_eval = []
                 for i in range(len(mons)):
                     mons_eval.append(mons[i].Evaluate(x, data_x_eval.T))
                 mons_eval = np.array(mons_eval)
-                print("eval: {:} preds smaller than actual error".format(np.sum(theta_val @ mons_eval < data_error_eval)))
+                print("eval: {:} preds smaller than actual error".format(np.sum(np.maximum(theta_val @ mons_eval, theta_bias_val) < data_error_eval)))
 
     #             objective = matmul(theta[:,None].T, mons_val).sum() + lamb * theta_bias[0]
     #             if relax_poly:

@@ -2,7 +2,7 @@ from dyn.unicycle_of_perception import Unicycle_OF
 import numpy as np
 from solver.SCP_OF_SLS import SCP_OF_SLS
 from datetime import datetime
-import os
+import os, sys
 import time
 from matplotlib import pyplot as plt
 from util.footnote import add_footnote_time
@@ -15,7 +15,9 @@ import cProfile
 from util.profile import show_func_runtimes
 
 def main():
-    name = "Unicycle_OF_Perception"
+    variant = sys.argv[1] if len(sys.argv) > 1 else "ours"  # ours, CE or nonrobust
+    tag = "" if variant == "ours" else variant + "_"
+    name = tag + "Unicycle_OF_Perception"
     
     m = Unicycle_OF()
 
@@ -87,8 +89,8 @@ def main():
                              H_reg_coef=4.,
                              parallel=parallel,
                              obstacles=obstacles,
-                             certainty_equivalent=False,
-                             non_robust=False,
+                             certainty_equivalent=variant == "CE",
+                             non_robust=variant == "nonrobust",
                              verbose=verbose)
 
     # Disable verbose output for cleaner test
@@ -148,7 +150,7 @@ def main():
     plt.close()
 
     os.makedirs("data", exist_ok=True)
-    np.savez(f"data/unicycle_of_perception_{eval_idx}.npz", 
+    np.savez(f"data/unicycle_of_perception_{tag}{eval_idx}.npz", 
          nominal_traj=np.array(solution["primal_x"]),
          nominal_input=np.array(solution["primal_u"]),
          initial_traj=np.array(solution["initial_x"]),

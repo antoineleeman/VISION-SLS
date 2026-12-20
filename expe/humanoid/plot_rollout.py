@@ -131,6 +131,7 @@ for i, state_idx in enumerate(state_indices):
 
 axes[0, 0].legend(loc='best')
 
+os.makedirs("imgs", exist_ok=True)
 fig.savefig("imgs/G1_rollout.png", format="png")
 # fig.savefig("imgs/G1_rollout.pdf", format="pdf", dpi=300)
 # fig.savefig("imgs/G1_rollout_all.pdf", format="pdf", dpi=300)

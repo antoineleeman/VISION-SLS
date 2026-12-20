@@ -29,5 +29,5 @@ train:
   epochs: 1000 #10000
   batch_size: 64
   load_ckpt: "../data/checkpoints/unicycle/unicycle_checkpoint.pt"
-  save_ckpt_train: "/home/nexus/Desktop/robust-nmpc/expe/hardware/checkpoints/turtlebot_train.pt"
-  save_ckpt_val: "/home/nexus/Desktop/robust-nmpc/expe/hardware/checkpoints/turtlebot_val.pt"
+  save_ckpt_train: "checkpoints/turtlebot_train.pt"
+  save_ckpt_val: "checkpoints/turtlebot_val.pt"

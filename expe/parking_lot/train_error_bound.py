@@ -12,7 +12,7 @@ for drake_site in (
 
 from pydrake.solvers import IpoptSolver, SnoptSolver, GurobiSolver, MosekSolver, \
     MathematicalProgram, SolverOptions, CommonSolverOption
-from pydrake.math import eq, le, ge, matmul
+from pydrake.math import eq, le, ge
 from pydrake.all import Variables
 import pydrake.symbolic as sym
 import pydrake
@@ -32,13 +32,8 @@ from perception_utils.train import train_network
 import os
 
 base_path = os.path.dirname(__file__)
-
-if sys.platform == 'linux':
-    os.environ["GRB_LICENSE_FILE"] = "/home/nexus/gurobi.lic"
-    os.environ["MOSEKLM_LICENSE_FILE"] = "/home/nexus/mosek/mosek.lic"
-else:
-    os.environ["GRB_LICENSE_FILE"] = "/Users/glenchou/gurobi.lic"
-    os.environ["MOSEKLM_LICENSE_FILE"] = "/Users/glenchou/mosek/mosek.lic"
+# Drake only finds the licence through this variable
+os.environ.setdefault("MOSEKLM_LICENSE_FILE", os.path.expanduser("~/mosek/mosek.lic"))
 
 def visualize_fit(load_path):
     load_path_orig = load_path
@@ -75,8 +70,9 @@ def visualize_fit(load_path):
 def main():
     params = OmegaConf.load("data/learn_model_error_observability.yaml")
     save_path = os.path.join(base_path, "checkpoints/error_bound_")
+    os.makedirs(os.path.dirname(save_path), exist_ok=True)
     # load data
-    if torch.has_cuda and params.device == 'cuda':
+    if torch.cuda.is_available() and params.device == 'cuda':
         device = torch.device('cuda')
     else:
         device = torch.device('cpu')
@@ -142,7 +138,7 @@ def main():
                     mons_val.append(mons[i].Evaluate(x, data_x.T))
                 mons_val = np.array(mons_val)
                 lamb = len(data_error) * 5.
-                objective = matmul(theta[:,None].T, mons_val).sum() + lamb * theta_bias[0]
+                objective = (theta @ mons_val).sum() + lamb * theta_bias[0]
                 if relax_poly:
                     prog.AddConstraint(ge(theta[:, None].T @ mons_val, data_error.T - M * z_var - M * q_var))
                 else:
@@ -158,10 +154,10 @@ def main():
                 prog.AddConstraint(ge(theta, -0.5))
                 prog.AddConstraint(le(theta, 0.5))
                 prog.AddCost(objective)
-                solver = GurobiSolver()
+                solver = MosekSolver()
                 options = SolverOptions()
                 options.SetOption(CommonSolverOption.kPrintToConsole, 1)
-                options.SetOption(GurobiSolver.id(), 'TimeLimit', 180)
+                options.SetOption(MosekSolver.id(), 'MSK_DPAR_MIO_MAX_TIME', 180.)
                 prog.SetSolverOptions(options)
                 result = solver.Solve(prog)
                 theta_val = result.GetSolution(theta)

@@ -1,5 +1,6 @@
 from matplotlib import pyplot as plt
 import numpy as np
+import os
 
 plt.rcParams.update({
     "text.usetex": True,
@@ -57,5 +58,6 @@ ax.set_xlabel("Horizon")
 ax.set_ylabel("Normalized Tube Cost")
 # ax.legend()
 
+os.makedirs("imgs", exist_ok=True)
 fig.savefig("imgs/scaling.png", format="png", dpi=300)
 # fig.savefig("imgs/scaling.pdf", format="pdf", dpi=300)

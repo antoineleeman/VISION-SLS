@@ -139,5 +139,6 @@ plt.tight_layout()
 
 # file_path = "imgs/light_dark.pdf"
 # plt.savefig(file_path, format="pdf", dpi=300, bbox_inches='tight')
+os.makedirs("imgs", exist_ok=True)
 file_path = "imgs/light_dark.png"
 plt.savefig(file_path, format="png", dpi=300, bbox_inches='tight')

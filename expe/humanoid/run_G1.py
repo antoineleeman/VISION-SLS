@@ -98,6 +98,7 @@ K_mat = Phi_uy - Phi_ux @ np.linalg.inv(Phi_xx) @ Phi_xy
 side_view = False
 ROLLOUT_NUM = 50
 np.random.seed(0)
+os.makedirs("video_frames", exist_ok=True)
 rollout_states = []
 rollout_states_open = []
 success = 0
@@ -218,8 +219,8 @@ for rollout in range(ROLLOUT_NUM):
     #         if np.fabs(states_open[ii,t] - primal_x[ii,t]) > tube_f[ii]:
     #             print("warning: ", ii)
 
-    path_states = states_open[:, :-1]
-    final_state = states_open[:, -1]
+    path_states = states[:, :-1]
+    final_state = states[:, -1]
     path_in_bounds = np.all((path_states >= x_min[:, None]-1e-3) & (path_states <= x_max[:, None]+1e-3))
     final_in_bounds = np.all((final_state >= x_min_f-1e-3) & (final_state <= x_max_f+1e-3))
     arrive = np.all((final_state[:7] >= x_min_f[:7]-1e-3) & (final_state[:7] <= x_max_f[:7]+1e-3))
