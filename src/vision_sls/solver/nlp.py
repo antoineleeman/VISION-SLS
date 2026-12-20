@@ -2,11 +2,10 @@ import casadi as ca
 import numpy as np
 
 from vision_sls.solver.ocp import OCP
-from vision_sls.dyn.LTV import LTV
 
 
 class NLP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=[], init_guess=None):
+    def __init__(self, N, Q, R, m, Qf, obstacles=(), init_guess=None):
         super().__init__(N, Q, R, m, Qf)
         self.nlp_solver_name = 'ipopt'
         self.solution = {}

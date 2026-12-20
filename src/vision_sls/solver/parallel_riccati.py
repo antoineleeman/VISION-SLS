@@ -1,8 +1,7 @@
-from numba import njit, prange
-import numpy as np
+
 import casadi as ca
-import time
-import os
+import numpy as np
+from numba import njit, prange
 
 fast_math = True
 
@@ -28,6 +27,10 @@ def np64_contig(x):
         )
 
     raise TypeError(f"Unsupported type for numba boundary: {type(x)}")
+
+def kernel(function, parallel):
+    """The compiled function, or the same code as plain Python."""
+    return function if parallel else function.py_func
 
 @njit(cache=True, fastmath=fast_math)
 def riccati_step(A, B, Cx, Cu, Sk):
@@ -71,7 +74,7 @@ def state_forward_propagate(Phi_x_f, Phi_u_f, K_feedback, A, B, N, I):
 
     return Phi_x_f, Phi_u_f
 
-def generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta_x, eta_x_f, G, Gf):
+def generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta_x, eta_x_f, G, Gf, parallel=True):
     S_feedback_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     K_feedback_par = np.ascontiguousarray(np.zeros((N, N + 1, nu, nx)))
     
@@ -82,10 +85,10 @@ def generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta_x, eta_x_f, G
     Phi_u_f_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nu, nx)))
     I = np.ascontiguousarray(np.eye(nx))
 
-    K_feedback_par, S_feedback_par = get_state_feedback(K_feedback_par, S_feedback_par, N, A, B, eta_np, eta_f_np,
+    K_feedback_par, S_feedback_par = kernel(get_state_feedback, parallel)(K_feedback_par, S_feedback_par, N, A, B, eta_np, eta_f_np,
                                                     G, Gf, nx, Q_reg, R_reg, Q_reg_f)
 
-    Phi_x_f_par, Phi_u_f_par = state_forward_propagate(Phi_x_f_par, Phi_u_f_par, K_feedback_par, 
+    Phi_x_f_par, Phi_u_f_par = kernel(state_forward_propagate, parallel)(Phi_x_f_par, Phi_u_f_par, K_feedback_par, 
                                                        A, B, N, I)
 
     return Phi_x_f_par, Phi_u_f_par, K_feedback_par, S_feedback_par
@@ -114,15 +117,15 @@ def observer_forward_propagate(Phi_x_o, Phi_y_o, L_obs, A, C, N, I):
 
     return Phi_x_o, Phi_y_o
 
-def generate_observer_Phi(N, nx, ny, A, C, E, F,):
+def generate_observer_Phi(N, nx, ny, A, C, E, F, parallel=True):
     Phi_y_o_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, ny)))
     Phi_x_o_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     S_obs_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     L_obs_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, ny, nx)))
     I = np.ascontiguousarray(np.eye(nx))
     
-    L_obs_par, S_obs_par = generate_observer_feedback(L_obs_par, S_obs_par, N, A, C, E, F)
-    Phi_x_o_par, Phi_y_o_par = observer_forward_propagate(Phi_x_o_par, Phi_y_o_par, L_obs_par, A, C, N, I)
+    L_obs_par, S_obs_par = kernel(generate_observer_feedback, parallel)(L_obs_par, S_obs_par, N, A, C, E, F)
+    Phi_x_o_par, Phi_y_o_par = kernel(observer_forward_propagate, parallel)(Phi_x_o_par, Phi_y_o_par, L_obs_par, A, C, N, I)
 
     return Phi_x_o_par, Phi_y_o_par, L_obs_par, S_obs_par
 
@@ -176,13 +179,13 @@ def scan_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf):
     return beta, beta_f, sqrt_beta, sqrt_beta_f, \
             sqrt_beta_x, sqrt_beta_x_f, sqrt_beta_y, sqrt_beta_y_f
 
-def generate_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf):
+def generate_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf, parallel=True):
     Phi_xx_np = np64_contig(Phi_xx)
     Phi_ux_np = np64_contig(Phi_ux)
     Phi_xy_np = np64_contig(Phi_xy)
     Phi_uy_np = np64_contig(Phi_uy)
     
-    return scan_tightening(N, ni, ni_f, Phi_xx_np, Phi_ux_np, Phi_xy_np, Phi_uy_np, E, F, G, Gf)
+    return kernel(scan_tightening, parallel)(N, ni, ni_f, Phi_xx_np, Phi_ux_np, Phi_xy_np, Phi_uy_np, E, F, G, Gf)
 
 def warmup():
     """

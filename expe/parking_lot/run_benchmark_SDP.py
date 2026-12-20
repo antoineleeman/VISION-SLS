@@ -43,15 +43,10 @@ def main():
     obstacles = [(np.array([-3.55, 0.7]), 0.4), (np.array([-0.55, 1.25]), 0.35), (np.array([-1.2, -1.2]), 0.4)]
 
     # Setup solvers
-    delay = True
     scp_sls_solver = SCP_OF_SLS(N, Q, R, m, Qf,
                              Q_reg=1e5 * np.eye(m.nx),
                              R_reg=1e5 * np.eye(m.nu),
                              Q_reg_f=1e5 * np.eye(m.nx),
-                             Q_reg_obs=4e5 * np.eye(m.nx),
-                             R_reg_obs=4e5 * np.eye(m.nu),
-                             Q_reg_f_obs=4e5 * np.eye(m.nx),
-                             delay=delay,
                              obstacles=obstacles,
                              state_dependent=True)
 

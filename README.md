@@ -19,7 +19,7 @@ The ROS2 code for running hardware experiment is in [this repo](https://github.c
 
 The code is one package, `vision_sls`, in `src/vision_sls`:
    - `dyn`: dynamics and measurement models used in the experiments
-   - `solver`: our method
+   - `solver`: our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark)
    - `perception_utils`: perception networks, datasets and training
    - `util`: plots, checks and geometry
 
@@ -52,6 +52,10 @@ cd src/vision_sls/dyn/G1
 python generate_ddyn.py
 clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 ```
+
+## Reading the Result
+
+`solver.solve(...)` returns an `SCPSolution`, with entries such as `solution.primal_x` or `solution["primal_x"]`. `success` means that there is a plan; check `solution.converged` before you rely on it. If the solver stopped at `max_iterations`, the plan may not follow the nonlinear dynamics exactly.
 
 ## Tips
 

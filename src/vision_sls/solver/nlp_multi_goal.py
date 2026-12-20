@@ -1,13 +1,15 @@
 import casadi as ca
 import numpy as np
 
+from vision_sls.solver.nlp import NLP as SingleGoalNLP
 from vision_sls.solver.ocp import OCP
-from vision_sls.dyn.LTV import LTV
 
 
-class NLP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=[], init_guess=None):
-        super().__init__(N, Q, R, m, Qf)
+class NLP(SingleGoalNLP):
+    """One goal per time step, so the problem is built when the goals are known."""
+
+    def __init__(self, N, Q, R, m, Qf, obstacles=(), init_guess=None):
+        OCP.__init__(self, N, Q, R, m, Qf)
         self.nlp_solver_name = 'ipopt'
         self.solution = {}
         self.solver_params = {}
@@ -54,70 +56,9 @@ class NLP(OCP):
         except Exception as e:
             self.solution['success'] = False
             print(e)
-            return None
+            return self.solution
 
         return self.solution
-
-    def _check_solver_status(self, sol):
-        """
-        Check the solver status and return True if successful, False otherwise.
-        """
-        try:
-            stats = self.solver_nominal.stats()
-            
-            # Check if solution exists and solver converged
-            if 'success' in stats:
-                return bool(stats['success'])
-            elif 'return_status' in stats:
-                status = stats['return_status']
-                # IPOPT successful statuses
-                return status in ['Solve_Succeeded', 'Solved_To_Acceptable_Level']
-            
-            # Fallback: check if we have a valid solution
-            return sol['x'] is not None and not ca.isnan(sol['f'])
-        except Exception:
-            # If we can't get stats, assume failure
-            return False
-
-    def _post_process_solution(self,sol):
-        sol_vec = np.array(sol['x'])
-        primal_x, primal_u, primal_vec = self._unpack_y(sol_vec)
-
-        self.solution['primal_vec'] = primal_vec
-        self.solution['primal_x'] = primal_x
-        self.solution['primal_u'] = primal_u
-        self.solution['dual_vec'] = np.array(sol['lam_g'])
-        self.solution['cost'] = sol['f']
-
-    def _unpack_y(self, y):
-        """
-        Given the stacked vector y = [ Z[:,0]; V[:,0];  … ; Z[:,N-1]; V[:,N-1]; Z[:,N] ],
-        recover Z of shape (nx, N+1) and V of shape (nu, N).
-
-        y may be a CasADi DM or a 1‑D numpy array/flat list.
-        """
-        # make sure it’s a flat numpy array
-        nx = self.m.nx
-        nu = self.m.nu
-        N = self.N
-
-        y_arr = np.array(y).flatten()
-
-        sol_vec_x = y_arr[:nx * (N + 1)]
-        sol_vec_u = y_arr[nx * (N + 1):]
-
-        primal_x = sol_vec_x.reshape(nx, -1, order='F')
-        primal_u = sol_vec_u.reshape(nu, -1, order='F')
-
-        elems = []
-        for i in range(N):
-            elems.append(primal_x[:, i])
-            elems.append(primal_u[:, i])
-        elems.append(primal_x[:, N])  # final state
-
-        primal_vec =  ca.vertcat(*elems)
-
-        return primal_x, primal_u, primal_vec
 
     def initialize_solver(self, goals, obstacles):
         """

@@ -1,16 +1,15 @@
 import casadi as ca
 import numpy as np
-
-from vision_sls.solver.ocp import OCP
-from vision_sls.dyn.LTV import LTV
-from vision_sls.dyn.LTI import LTI
 from scipy.linalg import block_diag
 
+from vision_sls.dyn.LTI import LTI
+from vision_sls.dyn.LTV import LTV
+from vision_sls.solver.ocp import OCP
 
 EPSILON = 1e-10  # small value to avoid numerical issues
 
 class QP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=[]):
+    def __init__(self, N, Q, R, m, Qf, obstacles=()):
         super().__init__(N, Q, R, m, Qf)
         # self.qp_solver_name = 'qpoases'
         # self.nominal_solver_options = {
@@ -52,7 +51,7 @@ class QP(OCP):
         self.init_guess = None
         self.initialize_solver(obstacles)
 
-    def solve(self, x0, obstacles=[]):
+    def solve(self, x0, obstacles=()):
         """
         This method solves the forward pass of the fast-SLS algorithm. In particular, it solves a linear trajectory
         optimization problem. For each iteration of the fast-SLS algorithm, it solves the problem with different
@@ -123,7 +122,7 @@ class QP(OCP):
 
         return self.solution
     
-    def init_A_mat(self, obstacles=[]):
+    def init_A_mat(self, obstacles=()):
         m = self.m
 
         nx = m.nx
@@ -146,7 +145,6 @@ class QP(OCP):
 
         A_mat = np.zeros((total_rows, total_cols))
         I = np.eye(nx)
-        Zero = np.zeros((ni, nx))
 
         for k in range(N):
             r0 = k*(nx + ni) 
@@ -171,7 +169,7 @@ class QP(OCP):
         A_mat = ca.DM(A_mat)
         return A_mat
 
-    def initialize_solver(self, obstacles=[]):
+    def initialize_solver(self, obstacles=()):
         """
         This method initializes the solver for the forward pass of the fast-SLS algorithm.
         In particular, it creates a Casadi "conic" object that contains the structure of the optimization problem.
@@ -186,14 +184,7 @@ class QP(OCP):
         ni_f = m.ni_f  # number of terminal inequality constraints
         N = self.N
 
-        A = np.ones((nx, nx))
-        B = np.ones((nx, nu))
-        G = np.ones((ni, nx + nu))
-        Gf = np.ones((ni_f, nx))
 
-        A_mat = np.zeros((0, nx))
-        I = np.eye(nx)
-        Zero = np.zeros((ni, nx))
 
         A_mat = self.init_A_mat(obstacles)
         A_mat = ca.sparsify(A_mat)
@@ -240,7 +231,7 @@ class QP(OCP):
         H_mat = ca.DM(H_mat)
         self.H_mat = H_mat
         
-        self.init_guess = np.zeros(((N+1)*nx + N*nu + ni_f))
+        self.init_guess = np.zeros((N+1)*nx + N*nu + ni_f)
 
         return self.solver_qp
     
@@ -262,7 +253,6 @@ class QP(OCP):
 
         A_mat = np.zeros((total_rows, total_cols))
         I = np.eye(nx)
-        Zero = np.zeros((ni, nx))
 
         for k in range(N):
             A = A_list[k]
@@ -291,7 +281,7 @@ class QP(OCP):
         A_mat = ca.DM(A_mat)
         return A_mat
 
-    def initialize_dynamics_and_cost_forward_solver(self, obstacles=[], primal_pos=[], loose_terminal=False):
+    def initialize_dynamics_and_cost_forward_solver(self, obstacles=(), primal_pos=(), loose_terminal=False):
         """
         Constructs a big matrix from a list of A and B matrices.
         :return: The constructed big matrix.
@@ -301,20 +291,14 @@ class QP(OCP):
 
         nx = self.m.nx
         nu = self.m.nu
-        ni = self.m.ni
         ni_f = self.m.ni_f
         N = self.N
         m = self.m
         
-        primal_pos_DM = primal_pos
         obst_centers = [o[0] for o in obstacles]
         obst_rads = [o[1] for o in obstacles]
         # initialization of the A matrix (dynamics and inequality constraints)
-        A_mat = ca.DM.zeros((0, nx))
-        I = ca.DM.eye(nx)
-        Zero = ca.DM.zeros((ni, nx))
 
-        G_Zero = ca.horzcat(self.m.G, Zero)
 
         A_mat = self.reconstruct_A_mat(A_list, B_list, m.G, m.Gf, obst_centers, obstacles, primal_pos, loose_terminal)
         
@@ -329,7 +313,7 @@ class QP(OCP):
             nominal_ubg = ca.vertcat(nominal_ubg, m.g_list[-1] - self.epsilon_backoff)
             # todo: is this correct? Is m.g_list updated in the LTV model?
             collision_avoidance_ubg = []
-            for center, rad in zip(obst_centers, obst_rads):
+            for center, rad in zip(obst_centers, obst_rads, strict=False):
                 for t in range(1, self.N+1):                                  
                     # collision_avoidance_ubg.append( ca.sqrt(ca.sumsqr(primal_pos_DM[:,t] - center + 1e-8)) - rad )
                     collision_avoidance_ubg.append( np.linalg.norm(primal_pos[:,t] - center) - rad )
@@ -341,10 +325,10 @@ class QP(OCP):
         self.nominal_ubg = nominal_ubg
         self.ubg = nominal_ubg
 
-        self.init_guess = np.zeros(((N+1)*nx + N*nu + ni_f))
+        self.init_guess = np.zeros((N+1)*nx + N*nu + ni_f)
 
     def update_dynamics(self, new_A_list, new_B_list, new_E_list=None, new_g_list=None, 
-                        obstacles=[], primal_pos=[], loose_terminal=False):
+                        obstacles=(), primal_pos=(), loose_terminal=False):
         """
         Update the dynamics matrices A and B.
         :param new_A_list: new list of A matrices

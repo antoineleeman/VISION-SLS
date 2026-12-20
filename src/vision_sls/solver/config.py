@@ -1,0 +1,27 @@
+"""Options of the output-feedback SLS solvers."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SolverConfig:
+    H_reg_coef: float = 2.0  # regularisation of the SCP steps
+    certainty_equivalent: bool = False  # ignore how the plan changes the tube (no information gathering)
+    non_robust: bool = False  # plan without tightening the constraints
+    multi_goal: bool = False  # one goal per time step
+    initialization_file: str | None = None  # stored initial trajectory, replaces the IPOPT solve
+
+    max_iterations: int = 20  # SCP
+    tolerance: float = 1e-3
+    fast_max_iterations: int = 25  # fast-SLS, inside each SCP iteration
+    fast_tolerance: float = 1e-3
+    min_backoff: float = 1e-10
+
+    parallel: bool = False  # compile the recursions with Numba and run them in parallel
+    verbose: bool = True
+    save_it_data: bool = True
+
+    def __post_init__(self):
+        for name in ("max_iterations", "tolerance", "fast_max_iterations", "fast_tolerance", "min_backoff"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be positive, got {getattr(self, name)}")

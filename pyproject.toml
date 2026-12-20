@@ -44,12 +44,13 @@ target-version = "py310"
 [tool.ruff.lint]
 # Real errors everywhere. The full set applies to tests now and to each package as it is redesigned.
 select = ["E4", "E7", "E9", "F", "I", "B", "NPY", "UP"]
+ignore = ["E741"]  # I is the identity
 
 [tool.ruff.lint.per-file-ignores]
-"{expe,src/vision_sls/*}/**" = ["E4", "E70", "E72", "E73", "E74", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
+"{expe,src/vision_sls/dyn,src/vision_sls/perception_utils,src/vision_sls/util}/**" = ["E4", "E70", "E72", "E73", "E74", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
 
 [tool.mypy]
-files = ["src/vision_sls/_compat.py", "src/vision_sls/solver", "src/vision_sls/dyn", "tests"]
+files = ["src/vision_sls/_compat.py", "src/vision_sls/util/table.py", "src/vision_sls/solver", "src/vision_sls/dyn", "tests"]
 mypy_path = "src"
 ignore_missing_imports = true
 explicit_package_bases = true

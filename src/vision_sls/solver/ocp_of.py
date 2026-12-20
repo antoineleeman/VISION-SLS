@@ -1,9 +1,5 @@
-import numpy as np
-from vision_sls.dyn.LTI import LTI
-from vision_sls.dyn.LTV import LTV
 from vision_sls.dyn.LTI_OF import LTI_OF
 from vision_sls.dyn.LTV_OF import LTV_OF
-
 from vision_sls.solver.ocp import OCP
 
 

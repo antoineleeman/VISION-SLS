@@ -1,21 +1,37 @@
+import os
+from pathlib import Path
+
 import numpy as np
+import pytest
 from scipy.linalg import block_diag
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.parallel_riccati import warmup
+from vision_sls.solver.results import Status
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
+from vision_sls.solver.tube import MosekTube, RiccatiTube
+
+MOSEK_LICENCES = [Path(os.environ.get("MOSEKLM_LICENSE_FILE", "")), Path.home() / "mosek" / "mosek.lic"]
+
+
+X0 = np.array([0., 2.])
+
+
+def make_solver(N=20, **options):
+    m = LightDark_OF()
+    eye = np.eye(2)
+    options = {"parallel": True, "verbose": False, "H_reg_coef": 1e-6} | options
+    return m, SCP_OF_SLS(N, eye, np.eye(m.nu), m, 50 * eye, Q_reg=1e4 * eye, R_reg=1e4 * np.eye(m.nu), Q_reg_f=1e4 * eye,
+                         **options)
 
 
 def solve(parallel, repeat=1):
-    m = LightDark_OF()
-    eye = np.eye(2)
-    solver = SCP_OF_SLS(20, eye, np.eye(m.nu), m, 50 * eye, Q_reg=1e4 * eye, R_reg=1e4 * np.eye(m.nu), Q_reg_f=1e4 * eye,
-                        H_reg_coef=1e-6, parallel=parallel, verbose=False)
-    solver.fast_SLS_solver.verbose = False
+    m, solver = make_solver(parallel=parallel)
     for _ in range(repeat):
-        sol = solver.solve(np.array([0., 2.]))
+        sol = solver.solve(X0)
         solver.reset()
-    assert sol["success"]
+    assert sol.converged
     return m, sol
 
 
@@ -42,12 +58,9 @@ def test_tightened_constraints_hold():
 
 
 def test_responses_satisfy_system_level_constraints():
-    m = LightDark_OF()
-    N, eye = 20, np.eye(2)
-    solver = SCP_OF_SLS(N, eye, np.eye(m.nu), m, 50 * eye, Q_reg=1e4 * eye, R_reg=1e4 * np.eye(m.nu), Q_reg_f=1e4 * eye,
-                        H_reg_coef=1e-6, parallel=True, verbose=False)
-    solver.fast_SLS_solver.verbose = False
-    sol = solver.solve(np.array([0., 2.]))
+    N = 20
+    m, solver = make_solver(N)
+    sol = solver.solve(X0)
     fast = solver.fast_SLS_solver
     eye, shift = np.eye(m.nx * (N + 1)), np.eye(N + 1, k=-1)
     ZA = np.kron(shift, np.eye(m.nx)) @ block_diag(*fast.A_list, np.zeros((m.nx, m.nx)))
@@ -55,3 +68,57 @@ def test_responses_satisfy_system_level_constraints():
     Phi_xx, Phi_ux, Phi_xy, Phi_uy = (sol[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy"))
     np.testing.assert_allclose((eye - ZA) @ Phi_xx - ZB @ Phi_ux, eye, atol=1e-8)
     np.testing.assert_allclose((eye - ZA) @ Phi_xy - ZB @ Phi_uy, 0, atol=1e-8)
+
+
+def test_backend_is_replaceable():
+    class Recorder:
+        calls = 0
+
+        def solve(self, *args):
+            self.calls += 1
+            return RiccatiTube(parallel=True).solve(*args)
+
+    recorder = Recorder()
+    sol = make_solver(tube=recorder)[1].solve(X0)
+    assert recorder.calls > 0
+    np.testing.assert_array_equal(sol.primal_x, solve(True)[1].primal_x)
+
+
+def test_mosek_matches_riccati():
+    if not any(path.is_file() for path in MOSEK_LICENCES):
+        pytest.skip("no MOSEK licence")
+    pytest.importorskip("mosek")
+    _, riccati = solve(True)
+    mosek = make_solver(tube=MosekTube())[1].solve(X0)
+    assert mosek.converged
+    np.testing.assert_allclose(mosek.primal_x, riccati.primal_x, atol=2e-3)
+    np.testing.assert_allclose(mosek.backoff, riccati.backoff, atol=2e-3)
+    assert mosek.cost == pytest.approx(riccati.cost, rel=1e-4)
+
+
+def test_iteration_limit_is_reported():
+    sol = make_solver(max_iterations=2)[1].solve(X0)
+    assert sol.status is Status.MAX_ITERATIONS
+    assert sol.success  # the last plan is still there
+    assert not sol.converged
+
+
+def test_infeasible_start_is_reported():
+    sol = make_solver()[1].solve(np.array([1e3, 1e3]))
+    assert sol.status is Status.NO_INITIAL_TRAJECTORY
+    assert not sol["success"]
+    assert "primal_x" not in sol
+
+
+def test_unknown_or_invalid_options_are_rejected():
+    with pytest.raises(TypeError, match="delay"):
+        make_solver(delay=True)
+    with pytest.raises(ValueError, match="tolerance"):
+        SolverConfig(tolerance=0)
+
+
+def test_solution_is_a_mapping():
+    _, sol = solve(True)
+    assert sol["primal_x"] is sol.primal_x
+    assert dict(sol)["status"] is Status.CONVERGED
+    assert {"success", "Phi_xx", "Phi_xx_mat", "dual_mu", "it_data"} <= set(sol)

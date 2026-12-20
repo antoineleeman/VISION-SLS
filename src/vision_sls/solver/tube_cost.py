@@ -1,0 +1,48 @@
+"""How the cost of the tube changes with the plan, which is what makes the plan gather information."""
+
+import casadi as ca
+import numpy as np
+
+from vision_sls.solver.tube import SystemResponse, TubeWeights
+
+
+class TubeCostModel:
+    """Gradient and Hessian of the tube cost with respect to the plan, for a fixed response."""
+
+    def __init__(self, m, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function):
+        nx, nu, times = m.nx, m.nu, range(N + 1)
+        plan = ca.SX.sym("plan", nx * (N + 1) + nu * N + m.ni_f)
+        x = [plan[k * (nx + nu):k * (nx + nu) + nx] for k in times]
+        u = [plan[k * (nx + nu) + nx:(k + 1) * (nx + nu)] for k in range(N)] + [ca.DM.zeros(nu, 1)]
+        E, F = [E_fun(x[k], u[k]) for k in times], [F_fun(x[k]) for k in times]
+
+        Phi_xx, Phi_ux, Phi_xy, Phi_uy = (
+            [[ca.SX.sym(f"{name}_{k}_{j}", *shape) for j in times] for k in times]
+            for name, shape in (("xx", (nx, m.nw)), ("ux", (nu, m.nw)), ("xy", (nx, m.nv)), ("uy", (nu, m.nv)))
+        )
+
+        Q, R, Q_f = (ca.DM(np.sqrt(weight)) for weight in (weights.Q, weights.R, weights.Q_f))
+        cost = ca.SX(0)
+        for j in range(N):
+            for k in range(j, N):
+                cost += ca.sumsqr(Q @ Phi_xx[k][j] @ E[j]) + ca.sumsqr(R @ Phi_ux[k][j] @ E[j])
+                cost += ca.sumsqr(Q @ Phi_xy[k][j] @ F[j]) + ca.sumsqr(R @ Phi_uy[k][j] @ F[j])
+        for j in times:
+            cost += ca.sumsqr(Q_f @ Phi_xx[N][j] @ E[j]) + ca.sumsqr(Q_f @ Phi_xy[N][j] @ F[j])
+
+        blocks = [sum(Phi, []) for Phi in (Phi_xx, Phi_ux, Phi_xy, Phi_uy)]
+        cost_fun = ca.Function("tube_cost", [plan, *sum(blocks, [])], [cost])
+
+        # differentiate through MX: far smaller expressions than SX
+        plan = ca.MX.sym("plan", plan.shape[0])
+        blocks = [[ca.MX.sym("Phi", *block.shape) for block in group] for group in blocks]
+        cost = cost_fun(plan, *sum(blocks, []))
+        inputs = [plan] + [ca.vertcat(*map(ca.vec, group)) for group in blocks]
+        hessian = ca.hessian(cost, plan)[0] + 0.01 * ca.DM.eye(plan.shape[0])
+        self.gradient_fun = ca.Function("tube_cost_gradient", inputs, [ca.jacobian(cost, plan).T])
+        self.hessian_fun = ca.Function("tube_cost_hessian", inputs, [hessian])
+
+    def quadratize(self, plan: np.ndarray, response: SystemResponse) -> tuple[ca.DM, ca.DM]:
+        # each block column by column, as CasADi stores it
+        blocks = [tensor.transpose(0, 1, 3, 2).ravel() for tensor in (response.xx, response.ux, response.xy, response.uy)]
+        return self.gradient_fun(plan, *blocks), self.hessian_fun(plan, *blocks)

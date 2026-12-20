@@ -1,20 +1,19 @@
 import pstats
 
-def show_func_runtimes(file, suffix=""):
-    scp, fast = f"SCP_OF_SLS{suffix}.py", f"fast_OF_SLS{suffix}.py"
+def show_func_runtimes(file):
     functions_of_interest = [
-        (scp, "solve"),
-        (fast, "forward_solve"),
-        (fast, "evaluate_dual_eta"),
-        (fast, "backward_solve"),
-        (fast, "assemble_output_feedback_matrices"),
-        (fast, "update_tightening"),
-        (fast, "initialize_tube_cost_fun"),
-        (scp, "initialize_jacobian_Function"),
-        (scp, "initialize_tube_cost_quadratization"),
-        (scp, "solve_nominal_trajectory"),
-        (scp, "update_jacobian"),
-        (scp, "update_traj_cost_wrt_tube"),
+        ("SCP_OF_SLS.py", "solve"),
+        ("SCP_OF_SLS.py", "solve_nominal_trajectory"),
+        ("SCP_OF_SLS.py", "update_jacobian"),
+        ("linearization.py", "__init__"),
+        ("linearization.py", "along"),
+        ("tube_cost.py", "__init__"),
+        ("tube_cost.py", "quadratize"),
+        ("fast_OF_SLS.py", "forward_solve"),
+        ("fast_OF_SLS.py", "evaluate_dual_eta"),
+        ("fast_OF_SLS.py", "backward_solve"),
+        ("tube.py", "combine"),
+        ("fast_OF_SLS.py", "update_tightening"),
         ("qp.py", "solve"),
         ("qp.py", "update_dynamics"),
     ]
@@ -26,4 +25,4 @@ def show_func_runtimes(file, suffix=""):
         print(f"{target[0]}({target[1]}): {cumulative_time:.6f}s")
 
 def show_func_runtimes_SDP(file):
-    show_func_runtimes(file, suffix="_SDP")
+    show_func_runtimes(file)

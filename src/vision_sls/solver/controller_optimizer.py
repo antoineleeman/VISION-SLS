@@ -4,18 +4,18 @@ from scipy.linalg import block_diag
 
 from vision_sls.util.SLS import SLS
 
+
 def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list, 
                   Q_reg, R_reg, Q_reg_f, eta, eta_f):
     nx = m.nx
     nu = m.nu
-    nw = m.nw
     ny = m.ny
 
     # System Response Matrix
-    Phi_xx = [[cp.Variable((nx, nx), name='Phi_xx_{},{}'.format(i, j)) for j in range(N + 1)] for i in range(N + 1)]
-    Phi_ux = [[cp.Variable((nu, nx), name='Phi_ux_{},{}'.format(i, j)) for j in range(N + 1)] for i in range(N + 1)]
-    Phi_xy = [[cp.Variable((nx, ny), name='Phi_xy_{},{}'.format(i, j)) for j in range(N + 1)] for i in range(N + 1)]
-    Phi_uy = [[cp.Variable((nu, ny), name='Phi_uy_{},{}'.format(i, j)) for j in range(N + 1)] for i in range(N + 1)]
+    Phi_xx = [[cp.Variable((nx, nx), name=f'Phi_xx_{i},{j}') for j in range(N + 1)] for i in range(N + 1)]
+    Phi_ux = [[cp.Variable((nu, nx), name=f'Phi_ux_{i},{j}') for j in range(N + 1)] for i in range(N + 1)]
+    Phi_xy = [[cp.Variable((nx, ny), name=f'Phi_xy_{i},{j}') for j in range(N + 1)] for i in range(N + 1)]
+    Phi_uy = [[cp.Variable((nu, ny), name=f'Phi_uy_{i},{j}') for j in range(N + 1)] for i in range(N + 1)]
 
     Phi_xx_mat = cp.bmat([[Phi_xx[i][j] for j in range(N + 1)] for i in range(N + 1)])
     Phi_ux_mat = cp.bmat([[Phi_ux[i][j] for j in range(N + 1)] for i in range(N + 1)])
@@ -104,7 +104,6 @@ def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list,
     Z_downshift = SLS.get_block_downshift_matrix(N + 1, nx)
     Z_downshift_obs = SLS.get_block_downshift_matrix(N+1, ny)
     I_blk = np.eye(nx * (N + 1))
-    Zeros_blk = np.zeros((nx * (N + 1), ny * (N + 1)))
 
     # system response matrix constraints
     constraints += [(I_blk - Z_downshift @ A_blk) @ Phi_xx_mat - Z_downshift @ B_blk @ Phi_ux_mat == I_blk]
