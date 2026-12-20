@@ -86,7 +86,7 @@ def main():
                              Q_reg=1e5 * np.eye(m.nx),
                              R_reg=1e5 * np.eye(m.nu),
                              Q_reg_f=3e6 * np.eye(m.nx),
-                             H_reg_coef=4.,
+                             H_reg_coef=1.,
                              parallel=parallel,
                              obstacles=obstacles,
                              certainty_equivalent=variant == "CE",
@@ -101,7 +101,7 @@ def main():
     solution = solver.solve(x0, xG, obstacles)
     end = time.perf_counter()
     print("total runtime: {:.3f}s".format(end-start))
-    assert solution['success']
+    assert solution.converged
 
     # Create a figure for plotting
     fig, ax = plt.subplots(1, 1, figsize=(10, 10))

@@ -14,6 +14,7 @@ class Status(str, Enum):
     CONVERGED = "converged"
     MAX_ITERATIONS = "max_iterations"  # the last plan is returned
     INFEASIBLE = "infeasible"
+    QP_FAILED = "qp_failed"  # the QP solver gave up, the problem may still be feasible
     NO_INITIAL_TRAJECTORY = "no_initial_trajectory"
 
 

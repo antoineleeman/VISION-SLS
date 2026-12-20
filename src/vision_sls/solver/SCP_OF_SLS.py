@@ -61,8 +61,9 @@ class SCP_OF_SLS(OCP_OF):
         for i in range(self.config.max_iterations):
             it["iterations"] = i
             self.update_jacobian(obstacles, i)
-            if not self.socp_step(obstacles):
-                status = Status.INFEASIBLE
+            failure = self.socp_step(obstacles)
+            if failure is not None:
+                status = failure
                 break
             if i == 0:
                 it["initial_backoff_x"] = it["backoff_x"]
@@ -130,12 +131,12 @@ class SCP_OF_SLS(OCP_OF):
             fast.solver_forward.update_q_cost_quad(tube_hessian + self.config.H_reg_coef * step)
         fast.solver_forward.update_q_cost_lin(gradient)
 
-    def socp_step(self, obstacles=()) -> bool:
-        """Solve the subproblem and move the plan. False if it is infeasible."""
+    def socp_step(self, obstacles=()) -> Status | None:
+        """Solve the subproblem and move the plan. Return why it failed, if it did."""
         it, fast = self.current_iteration, self.fast_SLS_solver
         step = fast.solve(np.zeros(self.m.nx), obstacles, it["primal_x"][:2])
-        feasible = step["status"] is not Status.INFEASIBLE
-        if feasible:
+        failure = None if step["status"] in (Status.CONVERGED, Status.MAX_ITERATIONS) else step["status"]
+        if failure is None:
             it["primal_x"] = it["primal_x"] + step["primal_x"]
             it["primal_u"] = it["primal_u"] + step["primal_u"]
             it["primal_vec"] = it["primal_vec"] + step["primal_vec"]
@@ -150,4 +151,4 @@ class SCP_OF_SLS(OCP_OF):
             it["cost_tube"] = fast.evaluate_tube_cost()
             it["cost"] = it["cost_nominal"] + it["cost_tube"]
         fast.reset_solver_to_zeros()
-        return feasible
+        return failure

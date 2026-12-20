@@ -116,7 +116,7 @@ def main():
     solution = solver.solve(x0, xG, obstacles)
     end = time.perf_counter()
     print("total runtime: {:.3f}s".format(end-start))
-    assert solution['success']
+    assert solution.converged
     # check_parameterization(solver, N, m.nx, m.nu, m.ny, solution, True)
 
     # Create a figure for plotting

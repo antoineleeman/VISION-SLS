@@ -8,24 +8,16 @@ from vision_sls.solver.ocp import OCP
 
 EPSILON = 1e-10  # small value to avoid numerical issues
 
+SOLVER_OPTIONS: dict[str, dict] = {
+    "qpoases": {"printLevel": "none"},
+    "osqp": {"osqp": {"verbose": False, "polish": True, "adaptive_rho": True}, "warm_start_primal": False},
+}
+
+
 class QP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=()):
+    def __init__(self, N, Q, R, m, Qf, obstacles=(), qp_solver="qpoases"):
         super().__init__(N, Q, R, m, Qf)
-        # self.qp_solver_name = 'qpoases'
-        # self.nominal_solver_options = {
-        #     'printLevel': 'none',
-        #     'terminationTolerance': 1e-4,
-        #     # 'constraintTolerance': 1e-4,
-        #     'boundTolerance': 1e-6
-        #     }  
-        self.qp_solver_name = 'osqp' # OSQP is faster
-        self.nominal_solver_options = {
-            'osqp': {'verbose': False, 'polish': True, 'adaptive_rho': True, #'polish_refine_iter': 20
-                    #  'scaled_termination': False, 'check_termination': 1
-                    #  'max_iter': 50000, 'eps_abs': 1e-9, 'eps_rel': 1e-9
-                     },
-            'warm_start_primal': False 
-            } 
+        self.qp_solver_name = qp_solver
         self.epsilon_backoff = 1e-10
         self.solution = {}
         self.solver_params = {}
@@ -65,17 +57,14 @@ class QP(OCP):
         ni_f = self.m.ni_f
         N = self.N
 
-        # solve the optimization problem
-        # catch infeasible solution
-        try:
-            sol = self.solver_qp(a=self.A_mat, h= 2 * self.H_mat + self.q_cost_quad, lba=self.lbg, uba=self.ubg,
-                                 g= self.q_cost_lin, lbx=self.lbx_fun(x0), ubx=self.ubx_fun(x0))
-        except Exception as e:
+        sol = self.solver_qp(a=self.A_mat, h=2 * self.H_mat + self.q_cost_quad, lba=self.lbg, uba=self.ubg,
+                             g=self.q_cost_lin, lbx=self.lbx_fun(x0), ubx=self.ubx_fun(x0))
+        stats = self.solver_qp.stats()
+        if not stats["success"]:
+            reason = str(stats.get("return_status", "unknown"))
             if self.verbose:
-                print(e)
-                print('QP: Infeasible forward solution. Try with another initial condition.')
-            self.solution['success'] = False
-            return self.solution
+                print(f"QP: {self.qp_solver_name} failed: {reason}")
+            return {"success": False, "infeasible": "infeasib" in reason.lower()}
 
         self.solution['success'] = True
         # extract the solution
@@ -198,7 +187,7 @@ class QP(OCP):
         H_mat = block_diag(ca.kron(ca.DM.eye(self.N), S_cost), Qf, np.zeros((ni_f, ni_f)))
         H_mat = ca.DM(H_mat)
 
-        options = self.nominal_solver_options
+        options = {"error_on_fail": False, **SOLVER_OPTIONS.get(self.qp_solver_name, {})}
         self.solver_qp = ca.conic('solver', self.qp_solver_name,
                                   {'a': A_mat.sparsity(), 'h': H_mat.sparsity()},
                                   options)

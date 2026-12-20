@@ -10,7 +10,7 @@ from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.parallel_riccati import warmup
 from vision_sls.solver.results import Status
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
-from vision_sls.solver.tube import MosekTube, RiccatiTube
+from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, tube_cost
 
 MOSEK_LICENCES = [Path(os.environ.get("MOSEKLM_LICENSE_FILE", "")), Path.home() / "mosek" / "mosek.lic"]
 
@@ -122,3 +122,49 @@ def test_solution_is_a_mapping():
     assert sol["primal_x"] is sol.primal_x
     assert dict(sol)["status"] is Status.CONVERGED
     assert {"success", "Phi_xx", "Phi_xx_mat", "dual_mu", "it_data"} <= set(sol)
+
+
+def test_tube_cost_model_matches_finite_differences():
+    m, solver = make_solver()
+    solver.solve(X0)
+    it, model, weights = solver.current_iteration, solver.tube_cost_model, solver.fast_SLS_solver.weights
+    x, u, N = it["primal_x"], it["primal_u"], solver.N
+
+    def cost(x, u):
+        lists = solver.linearizer.along(x, u)
+        system = LinearSystem.stack(*(lists[f"{name}_list"] for name in "ABCEF"), m.G, m.Gf)
+        return tube_cost(system, weights, it["response"])
+
+    gradient, hessian = model.quadratize(it["primal_vec"], it["response"])
+    rng = np.random.default_rng(0)
+    for _ in range(5):
+        dx, du, h = rng.standard_normal(x.shape), rng.standard_normal(u.shape), 1e-5
+        direction = np.concatenate([np.vstack([dx[:, :N], du]).ravel(order="F"), dx[:, N], np.zeros(m.ni_f)])
+        slope = (cost(x + h * dx, u + h * du) - cost(x - h * dx, u - h * du)) / (2 * h)
+        assert float(direction @ np.array(gradient).ravel()) == pytest.approx(slope, rel=1e-5, abs=1e-5)
+    assert np.linalg.eigvalsh(np.array(hessian)).min() > 0  # the QP solvers need a convex cost
+
+
+@pytest.mark.parametrize("qp_solver", ["qpoases", "osqp"])
+def test_infeasible_qp_is_told_from_solver_failure(qp_solver, monkeypatch):
+    _, solver = make_solver(qp_solver=qp_solver)
+    assert solver.solve(X0).converged
+    qp = solver.fast_SLS_solver.solver_forward
+    inequalities = np.isinf(np.array(qp.lbg).ravel())
+    qp.ubg = np.array(qp.ubg).ravel() - 1e3 * inequalities
+    result = qp.solve(np.zeros(2))
+    assert not result["success"]
+    assert result["infeasible"] or qp_solver == "osqp"  # older OSQP versions only run out of iterations
+
+    class GivesUp:
+        def __call__(self, **problem):
+            return {}
+
+        def stats(self):
+            return {"success": False, "return_status": "maximum iterations reached"}
+
+    monkeypatch.setattr(qp, "solver_qp", GivesUp())
+    solver.reset()
+    sol = solver.solve(X0)
+    assert sol.status is Status.QP_FAILED
+    assert not sol.success

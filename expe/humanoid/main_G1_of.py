@@ -52,6 +52,8 @@ if __name__ == '__main__':
                         Q_reg_f=1e5 * np.eye(m.nx),
                         certainty_equivalent=True,
                         parallel=parallel,
+                        qp_solver="osqp",  # 5000 variables
+                        max_iterations=20,  # takes hours
                         non_robust=False,
                         verbose=verbose,
                         initialization_file="data/G1_4.npz")

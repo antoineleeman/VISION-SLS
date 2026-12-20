@@ -27,7 +27,7 @@ class fast_OF_SLS(OCP_OF):
         self.save_it_data = self.config.save_it_data
 
         self.initialize_list_dynamics()
-        self.solver_forward = QP(N, Q, R, m, Qf, obstacles)
+        self.solver_forward = QP(N, Q, R, m, Qf, obstacles, self.config.qp_solver)
         self.nominal_lbg = self.solver_forward.lbg
 
         self.current_iteration: dict[str, Any] = {}
@@ -35,14 +35,15 @@ class fast_OF_SLS(OCP_OF):
         self.reset_solver_to_zeros()
 
     def solve(self, x0, obstacles=(), primal_pos=()) -> dict[str, Any]:
-        """Return the last iterate. It is usable unless its status is INFEASIBLE."""
+        """Return the last iterate. It is usable if its status is CONVERGED or MAX_ITERATIONS."""
         self.initialize_backoff()
         table = IterationTable("it (fast-SLS)", "primal", "dual", "cost") if self.verbose else None
         status = Status.MAX_ITERATIONS
 
         for i in range(self.config.fast_max_iterations):
-            if not self.forward_solve(x0, obstacles):
-                status = Status.INFEASIBLE
+            failure = self.forward_solve(x0, obstacles)
+            if failure is not None:
+                status = failure
                 break
             self.evaluate_dual_eta()
             self.backward_solve()
@@ -93,17 +94,17 @@ class fast_OF_SLS(OCP_OF):
             backoff_u=np.zeros((N, m.nu)),
         )
 
-    def forward_solve(self, x0, obstacles=()) -> bool:
-        """Solve the QP for the plan, with the current tightening."""
+    def forward_solve(self, x0, obstacles=()) -> Status | None:
+        """Solve the QP for the plan, with the current tightening. Return why it failed, if it did."""
         solution = self.solver_forward.solve(x0, obstacles)
         if not solution["success"]:
-            return False
+            return Status.INFEASIBLE if solution["infeasible"] else Status.QP_FAILED
         it = self.current_iteration
         it["previous_primal_vec"] = it["primal_vec"]
         for key in ("primal_vec", "primal_x", "primal_u", "dual_vec", "dual_mu", "dual_mu_f"):
             it[key] = solution[key]
         it["cost_nominal"] = solution["cost"]
-        return True
+        return None
 
     def update_dynamics_list(self, new_list_A, new_list_B, new_list_E=None, new_list_g=None, c_offset_list=None,
                              obstacles=(), primal_pos=(), loose_terminal=False):

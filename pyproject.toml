@@ -9,7 +9,7 @@ description = "Output-feedback system level synthesis with learned perception"
 readme = "README.md"
 requires-python = ">=3.10,<3.12"
 dependencies = [
-    "casadi>=3.6.7,<3.8",
+    "casadi>=3.6.7",
     "cvxpy>=1.6",
     "matplotlib>=3.9",
     "numba>=0.61",

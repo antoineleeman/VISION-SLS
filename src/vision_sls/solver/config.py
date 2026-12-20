@@ -11,11 +11,12 @@ class SolverConfig:
     multi_goal: bool = False  # one goal per time step
     initialization_file: str | None = None  # stored initial trajectory, replaces the IPOPT solve
 
-    max_iterations: int = 20  # SCP
+    max_iterations: int = 100  # SCP
     tolerance: float = 1e-3
     fast_max_iterations: int = 25  # fast-SLS, inside each SCP iteration
     fast_tolerance: float = 1e-3
     min_backoff: float = 1e-10
+    qp_solver: str = "qpoases"  # exact; "osqp" is less accurate but handles large problems
 
     parallel: bool = False  # compile the recursions with Numba and run them in parallel
     verbose: bool = True

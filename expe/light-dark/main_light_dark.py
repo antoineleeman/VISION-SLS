@@ -52,7 +52,7 @@ def main():
     start = time.perf_counter()
     solution = solver.solve(x0)
     end = time.perf_counter()
-    assert(solution['success'])
+    assert solution.converged
     print("total runtime: {:.3f}s".format(end-start))
     # print("tube cost: {:.3f}".format(solution["cost_tube"]))
 
