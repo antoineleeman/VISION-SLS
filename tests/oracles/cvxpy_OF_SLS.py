@@ -22,7 +22,8 @@ class cvxpy_OF_SLS(OCP_OF):
         :param Qf: numpy array: The final state cost matrix.
         """
         self.solver_name = 'CLARABEL'  # open source, so that CI can run it
-        self.solver_options = {'verbose': False}
+        # a reference: solved far more accurately than the tolerances of the tests
+        self.solver_options = {'tol_gap_abs': 1e-10, 'tol_gap_rel': 1e-10, 'tol_feas': 1e-10, 'max_iter': 500}
         self.problem = None
         self.x0 = None
         self.Phi_xx = None
@@ -201,7 +202,10 @@ class cvxpy_OF_SLS(OCP_OF):
 
         self.x0.value = x0
         try:
-            self.problem.solve(solver=cp.MOSEK)
+            try:
+                self.problem.solve(solver=self.solver_name, **self.solver_options)
+            except cp.error.SolverError:  # Clarabel fails on badly scaled problems, which SCS solves
+                self.problem.solve(solver=cp.SCS, eps=1e-9, max_iters=100000)
         except cp.error.SolverError as e:
             self.solution['success'] = False
             # print the error message
