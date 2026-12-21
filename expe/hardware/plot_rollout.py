@@ -24,7 +24,7 @@ if __name__ == '__main__':
     x0 = np.array([0., 0., 0., 0., 0.]) 
     xG = np.array([3., 1.5, 0., 0., 0.]) 
     
-    scp_solution = np.load("Turtlebot_OF_DINO.npz")
+    scp_solution = np.load("data/turtlebot_CE_0.npz")
 
     # Create a figure for plotting
     plt.rcParams.update({

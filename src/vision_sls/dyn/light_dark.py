@@ -24,12 +24,13 @@ class LightDark(Model):
         self.ni_f = 2*self.nx
 
         self.E_init = 0.05 * np.eye(self.nx) # error on the initial condition
+        self.noise = 0.05  # process noise per unit disturbance
         self.nw = self.nx
 
     def ode(self, X, u, w):
         x1, x2 = ca.vertsplit(X)
 
-        return ca.vertcat(u[0]+0.05*w[0], u[1]+0.05*w[1])
+        return ca.vertcat(u[0]+self.noise*w[0], u[1]+self.noise*w[1])
 
     def replace_constraints(self, x_max, x_min, u_max, u_min, x_max_f, x_min_f):
         self.g = np.hstack((x_max, u_max, -x_min, -u_min))

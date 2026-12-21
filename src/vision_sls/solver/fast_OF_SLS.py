@@ -10,7 +10,7 @@ from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.parallel_riccati import generate_tightening
 from vision_sls.solver.qp import QP
 from vision_sls.solver.results import Status
-from vision_sls.solver.tube import LinearSystem, RiccatiTube, TubeSolver, TubeWeights, tube_cost
+from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, TubeSolver, TubeWeights, tube_cost
 from vision_sls.util.table import IterationTable
 
 
@@ -21,7 +21,7 @@ class fast_OF_SLS(OCP_OF):
         :param options: fields of SolverConfig, replacing those of config"""
         super().__init__(N, Q, R, m, Qf, Q_reg, R_reg, Q_reg_f)
         self.config = replace(config or SolverConfig(), **options)
-        self.tube = tube or RiccatiTube(self.config.parallel)
+        self.tube = tube or (MosekTube() if self.config.tube == "mosek" else RiccatiTube(self.config.parallel))
         self.weights = TubeWeights(self.Q_reg, self.R_reg, self.Q_reg_f)
         self.verbose = self.config.verbose
         self.save_it_data = self.config.save_it_data

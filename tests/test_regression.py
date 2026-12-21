@@ -6,6 +6,7 @@ After an intended change of the results: pytest -m regression --update-golden
 import os
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,9 @@ GOLDEN = Path(__file__).parent / "golden"
 KEYS = ("nominal_traj", "nominal_input", "backoff", "backoff_f")
 ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package versions by 1e-14
 
-CASES = [("light-dark/main_light_dark.py", "", "light-dark")]
+# the hardware plan as the original code made it, with the OSQP of CasADi 3.7
+CASES = [("light-dark/main_light_dark.py", "", "light-dark"), ("hardware/turtlebot_plan.py", "", "turtlebot_CE_0")]
+OLD_OSQP = tuple(int(part) for part in version("casadi").split(".")[:2]) < (3, 8)
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
     CASES += [
@@ -28,9 +31,8 @@ for variant in ("ours", "CE", "nonrobust"):
 @pytest.mark.regression
 @pytest.mark.parametrize(("script", "variant", "name"), CASES, ids=[case[2] for case in CASES])
 def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
-    if script != CASES[0][0]:
-        pytest.importorskip("pydrake")
-        pytest.importorskip("torch")
+    if name.startswith("turtlebot") and not OLD_OSQP:
+        pytest.skip("the hardware plan needs the OSQP of CasADi 3.7; that of 3.8 makes another plan")
     env = os.environ | {"MPLBACKEND": "Agg"}
     cmd = [sys.executable, str(ROOT / "expe" / script), *variant.split()]
     run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)
