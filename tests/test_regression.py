@@ -6,9 +6,9 @@ After an intended change of the results: pytest -m regression --update-golden
 import os
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
-import casadi
 import numpy as np
 import pytest
 
@@ -19,7 +19,7 @@ ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package
 
 # the hardware plan as the original code made it, with the OSQP of CasADi 3.7
 CASES = [("light-dark/main_light_dark.py", "", "light-dark"), ("hardware/turtlebot_plan.py", "", "turtlebot_CE_0")]
-OLD_OSQP = tuple(int(part) for part in casadi.__version__.split(".")[:2]) < (3, 8)
+OLD_OSQP = tuple(int(part) for part in version("casadi").split(".")[:2]) < (3, 8)
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
     CASES += [
