@@ -121,14 +121,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         rates = [simulate(config, output) for _, config in runs]
 
-    rows = [{**values, **rate, "rollouts": rollout_name(config), "plan": plan_name(config)}
-            for (values, config), rate in zip(runs, rates, strict=True)]
+    rows = []
+    for (values, config), rate in zip(runs, rates, strict=True):
+        policy = json.loads((output / "data" / f"{rollout_name(config)}.json").read_text())["policy"]
+        rows.append({**values, **rate, "observes": " ".join(policy["observes"]) or "-",
+                     "knows": " ".join(policy["knows"]) or "-", "rollouts": rollout_name(config), "plan": plan_name(config)})
+    given = {(row["observes"], row["knows"]) for row in rows}
+    if len(given) > 1:
+        print("warning: the policies of this sweep observe or know different things, see the columns observes and "
+              "knows of sweep.csv: " + "; ".join(f"observes {o}, knows {k}" for o, k in sorted(given)), file=sys.stderr)
     rows += [{**values, "plan": plan_name(config), "success_rate": "", "violation_rate": "", "rollouts": "not planned"}
              for values, config in points if not planned[plan_name(config)]]
     table = output / "sweep.csv"
     with table.open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=[name for name, _ in args.vary]
-                                + ["success_rate", "violation_rate", "rollouts", "plan"])
+                                + ["success_rate", "violation_rate", "observes", "knows", "rollouts", "plan"])
         writer.writeheader()
         writer.writerows(rows)
     print(f"{len(runs)} of {len(points)} runs, see {table}")

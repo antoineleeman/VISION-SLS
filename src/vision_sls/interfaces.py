@@ -1,14 +1,18 @@
 """The components of an experiment and how they meet.
 
-    plan = planner.solve(x0, goal, obstacles)             # vision_sls.solver: mathematics only
-    controller.reset(Plan.from_solution(plan))            # vision_sls.control
-    observation = simulator.observe(state)                # vision_sls.simulation: a state, or a camera image
-    measurement = perception.measure(observation, noise)  # vision_sls.perception
-    state = simulator.step(state, controller.act(t, measurement), disturbance)
-    rates = evaluator.metrics(states)                     # vision_sls.evaluation
+    plan = planner.solve(x0, goal, obstacles)                  # vision_sls.solver: mathematics only
+    policy.reset(env_ids)                                      # vision_sls.control: a batch of environments
+    observation = simulator.observe(state)                     # vision_sls.simulation: a state, or a camera image
+    measurement = perception.measure(observation, noise)       # vision_sls.perception
+    actions = policy.act({"measurement": ..., "state": ...})   # only what the policy declares it observes
+    state = simulator.step(state, action, disturbance)
+    rates = evaluator.metrics(states)                          # vision_sls.evaluation
 
-Each one sees only these interfaces: the solver knows no simulator, network or figure, and a new simulator or
-network is one more class that follows them, registered in vision_sls.experiments.components.
+Each one sees only these interfaces: the solver knows no simulator, network or figure, and a new simulator, network
+or policy is one more class that follows them, registered in vision_sls.experiments.components.
+
+Policies are Protocols, not base classes: a policy from another library (a PPO or diffusion policy, a network trained
+by imitation) fits as it is, without inheriting from anything here.
 """
 
 from collections.abc import Mapping
@@ -53,17 +57,47 @@ class Planner(Protocol):
     def solve(self, x0: np.ndarray, xG: np.ndarray | None, obstacles: Any) -> Any: ...
 
 
+OBSERVATIONS = ("measurement", "state", "image")  # what a policy can observe, see Information
+
+
+@dataclass(frozen=True)
+class Information:
+    """What a policy is given, so that comparisons between policies can account for it.
+
+    observes: per step, a subset of OBSERVATIONS. "measurement": y_t, of the state before, as the planner assumes,
+        through the perception. "state": the true state x_t. "image": what the camera sees, as the measurement does.
+    knows: beforehand, such as "plan", "model" (equations, constraints), "noise bound".
+    """
+
+    observes: frozenset[str] = frozenset()
+    knows: frozenset[str] = frozenset()
+
+    def __post_init__(self):
+        unknown = set(self.observes) - set(OBSERVATIONS)
+        if unknown:
+            raise ValueError(f"cannot observe {sorted(unknown)}, choose from {', '.join(OBSERVATIONS)}")
+
+    def to_dict(self) -> dict[str, list[str]]:
+        return {"observes": sorted(self.observes), "knows": sorted(self.knows)}
+
+
+Observations = dict[str, Any]  # name in OBSERVATIONS -> [num_envs, ...] array, or tensor for a torch policy
+
+
 @runtime_checkable
-class Controller(Protocol):
-    """Computes the inputs from the measurements, along a plan."""
+class Policy(Protocol):
+    """Computes the inputs of a batch of environments, which advance together, one step per call to act.
 
-    uses_measurements: bool  # if False, act gets None and the observations are not computed
+    A policy written for torch sets an attribute device: it then gets torch tensors on that device, and may return one.
+    """
 
-    def reset(self, plan: Plan) -> None:
-        """Start a new run along this plan."""
+    information: Information
 
-    def act(self, t: int, measurement: np.ndarray | None) -> np.ndarray:
-        """Input at time step t, given the measurement of this step."""
+    def reset(self, env_ids: np.ndarray) -> None:
+        """Start new runs in these environments, out of range(num_envs)."""
+
+    def act(self, observations: Observations) -> Any:
+        """Inputs of all environments, [num_envs, nu], from what they observe at this step."""
         ...
 
 

@@ -77,7 +77,7 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
     plan_path, path = output / "data" / f"{plan_name or default_plan}.npz", output / "data" / f"{name or default_name}.npz"
     stored = Plan.load(plan_path)
     names = components.resolve(scenario, config)
-    controller, simulator, perception = components.build(scenario, config)
+    policy, simulator, perception = components.build(scenario, config, stored)
     frame_dir = output / ("video_frames" if config.variant == "ours" else "video_frames_" + config.variant)
     renderer = None
     if video and names["simulator"] != "pybullet":
@@ -88,8 +88,8 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
             raise
 
     def observe(rollout: int, t: int, observation: Any) -> None:
-        if t == 0:
-            print(f"rollout {rollout}", flush=True)
+        if rollout == 0:
+            print(f"step {t}", flush=True)
         if not frames or rollout != 0:
             return
         image = renderer(observation) if renderer is not None else observation
@@ -102,7 +102,7 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
     evaluator = Evaluator(scenario.model, sample, scenario.obstacles, scenario.position_dims)
     try:
         x0 = stored.nominal_x[:, 0] if scenario.rollouts_start_at_plan else scenario.x0
-        result = evaluator.run(stored, x0, simulator, controller, perception, config.rollouts, config.seed, observe)
+        result = evaluator.run(stored, x0, simulator, policy, perception, config.rollouts, config.seed, observe)
     finally:
         simulator.close()
         if renderer is not None:
@@ -111,7 +111,8 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, **result, **statistics)
     rates = evaluator.metrics(result["rollout_states"])
-    write_record(path.with_suffix(".json"), config, components=names, **rates, **statistics,
+    write_record(path.with_suffix(".json"), config, components=names, policy=policy.information.to_dict(), **rates,
+                 **statistics,
                  plan_sha256=file_hash(plan_path), sha256=file_hash(path))
     print(f"test {config.index}")
     print(f"success rate: {rates['success_rate']:.2%}")

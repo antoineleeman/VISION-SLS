@@ -1,5 +1,5 @@
-"""Controllers that follow a plan: python objects, without simulator or perception."""
+"""Policies: from what an environment observes to its inputs, for a batch of environments. See interfaces.Policy."""
 
-from vision_sls.control.sls import OpenLoopController, SLSController, measured_step
+from vision_sls.control.sls import OpenLoopPolicy, SLSPolicy, measured_step
 
-__all__ = ["OpenLoopController", "SLSController", "measured_step"]
+__all__ = ["OpenLoopPolicy", "SLSPolicy", "measured_step"]

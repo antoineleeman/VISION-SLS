@@ -6,8 +6,8 @@ from typing import Any
 
 import numpy as np
 
-from vision_sls.control import OpenLoopController, measured_step
-from vision_sls.interfaces import Controller, Perception, Plan, Simulator
+from vision_sls.control import OpenLoopPolicy, measured_step
+from vision_sls.interfaces import Observations, Perception, Plan, Policy, Simulator
 
 TOLERANCE = 1e-3
 
@@ -38,38 +38,60 @@ class Evaluator:
         """
         self.model, self.sample, self.obstacles, self.position_dims = model, sample, obstacles, position_dims
 
-    def run(self, plan: Plan, x0: np.ndarray, simulator: Simulator, controller: Controller, perception: Perception,
+    def run(self, plan: Plan, x0: np.ndarray, simulator: Simulator, policy: Policy, perception: Perception,
             count: int, seed: int, observer: Observer | None = None) -> dict[str, Any]:
-        """count rollouts with the controller, and the same ones open loop, under the same disturbances.
+        """count rollouts with the policy, as one batch of environments, and the same ones open loop, under the same
+        disturbances.
 
         As in the published results, the open-loop reference starts at the planned initial state, without the deviation
-        of the initial state that the controller has to correct.
+        of the initial state that the policy has to correct.
+        :param policy: for a batch of count environments
         """
-        N, nx = plan.horizon, self.model.nx
         rng = np.random.RandomState(seed)  # not default_rng: keeps the disturbances of the published results
-        closed, opened = np.zeros((count, nx, N + 1)), np.zeros((count, nx, N + 1))
-        open_loop = OpenLoopController()
-        for rollout in range(count):
-            disturbance = self.sample(self.model, N, rng, rollout)
-            for states, control, deviation in ((closed[rollout], controller, disturbance.initial),
-                                               (opened[rollout], open_loop, None)):
-                control.reset(plan)
-                states[:, 0] = simulator.initial_state(x0, deviation)
-                for t in range(N):
-                    measurement = None
-                    if control.uses_measurements:
-                        observation = simulator.observe(states[:, measured_step(t)])
-                        if observer is not None:
-                            observer(rollout, t, observation)
-                        measurement = perception.measure(observation, disturbance.sensor[:, t])
-                    u = control.act(t, measurement)
-                    states[:, t + 1] = simulator.step(states[:, t], u, disturbance.process[:, t])
+        disturbances = [self.sample(self.model, plan.horizon, rng, rollout) for rollout in range(count)]
+        starts = [simulator.initial_state(x0, disturbance.initial) for disturbance in disturbances]
+        closed = self.simulate(plan.horizon, policy, starts, disturbances, simulator, perception, observer)
+        reference = OpenLoopPolicy(plan, count)
+        opened = self.simulate(plan.horizon, reference, [simulator.initial_state(x0, None)] * count, disturbances,
+                               simulator, perception)
 
         errors = {name: np.linalg.norm(states[:, :, 1:] - plan.nominal_x[:, 1:], axis=1)
                   for name, states in (("feedback", closed), ("openloop", opened))}
         return {"rollout_states": closed, "rollout_states_open": opened,
                 **{f"{name}_error": error.sum() for name, error in errors.items()},
                 **{f"{name}_error_terminal": error[:, -1].sum() for name, error in errors.items()}}
+
+    def simulate(self, N: int, policy: Policy, starts: list[np.ndarray], disturbances: list[Disturbance],
+                 simulator: Simulator, perception: Perception, observer: Observer | None = None) -> np.ndarray:
+        """N steps of all environments together, one per start. Each step computes only what the policy observes."""
+        count, nx, nu = len(starts), self.model.nx, self.model.nu
+        observes = policy.information.observes
+        states = np.zeros((count, nx, N + 1))
+        states[:, :, 0] = starts
+        policy.reset(np.arange(count))
+        to_policy, from_policy = _converters(policy)
+        for t in range(N):
+            observations: Observations = {}
+            if observes & {"measurement", "image"}:
+                seen = [simulator.observe(states[env, :, measured_step(t)]) for env in range(count)]
+                if observer is not None:
+                    for env, observation in enumerate(seen):
+                        observer(env, t, observation)
+                if "measurement" in observes:
+                    observations["measurement"] = np.stack(
+                        [np.ravel(perception.measure(seen[env], disturbances[env].sensor[:, t])) for env in range(count)])
+                if "image" in observes:
+                    if np.ndim(seen[0]) != 3:
+                        raise ValueError("the policy observes images, but the simulator renders none")
+                    observations["image"] = np.stack(seen)
+            if "state" in observes:
+                observations["state"] = states[:, :, t].copy()
+            inputs = from_policy(policy.act(to_policy(observations)))
+            if inputs.shape != (count, nu):
+                raise ValueError(f"the policy returned inputs of shape {inputs.shape}, expected {(count, nu)}")
+            for env in range(count):
+                states[env, :, t + 1] = simulator.step(states[env, :, t], inputs[env], disturbances[env].process[:, t])
+        return states
 
     def metrics(self, states: np.ndarray) -> dict[str, float]:
         """Share of the rollouts that reach the goal region without collision, and that violate any constraint."""
@@ -86,3 +108,20 @@ class Evaluator:
             collides |= (distance2 <= radius**2 + 1e-4).any(axis=1)
         return {"success_rate": float(np.mean(final_ok[:, :self.position_dims].all(axis=1) & ~collides)),
                 "violation_rate": float(np.mean(~path_ok | ~final_ok.all(axis=1) | collides))}
+
+
+
+def _converters(policy: Policy) -> tuple[Callable[[Observations], Observations], Callable[[Any], np.ndarray]]:
+    """numpy to and from the policy: torch tensors on its device, if it has one."""
+    device = getattr(policy, "device", None)
+    if device is None:
+        return (lambda observations: observations), np.asarray
+    import torch
+
+    def to_torch(observations: Observations) -> Observations:
+        return {name: torch.as_tensor(value, device=device) for name, value in observations.items()}
+
+    def to_numpy(inputs: Any) -> np.ndarray:
+        return inputs.detach().cpu().numpy() if isinstance(inputs, torch.Tensor) else np.asarray(inputs)
+
+    return to_torch, to_numpy

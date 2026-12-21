@@ -23,15 +23,17 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
 | `dyn` | dynamics and measurement models | simulators, networks |
-| `control` | controllers that follow a plan: `SLSController` (output feedback), `OpenLoopController` | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `OpenLoopPolicy` | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), and the learned noise bounds | the solver |
-| `evaluation` | `Evaluator` runs the rollouts and measures success and constraint violations | which simulator or network |
+| `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
 | `experiments` | the problems of the paper (`scenarios.py`), the registry of components (`components.py`), the runner, sweeps and run records | |
 
 `perception_utils` (networks, datasets and training) and `util` (plots, checks and geometry) are not redesigned yet.
 
-To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
+To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts.
+
+A controller follows the `Policy` protocol: `reset(env_ids)` restarts some environments of the batch, `act(observations)` returns the inputs of all of them, `[num_envs, nu]`. It does not inherit from anything, so a PPO, diffusion or imitation policy from another library fits as it is; if it sets `device`, it gets torch tensors on that device. Its `information` declares what it `observes` at each step (`measurement`, `state` or `image`) and what it `knows` beforehand (`plan`, `model`, ...). The evaluator gives it only that, writes it in the run record, and `sweep.csv` has a column for each; a sweep warns when its policies are not given the same. The same interface does not make a comparison fair: a policy that observes the true state is not comparable with one that measures through the camera. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 
 Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the old top-level paths (`from solver...`) are gone. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
 

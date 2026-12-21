@@ -1,4 +1,4 @@
-"""The components on their own and together: controllers, simulators, perception, evaluator, registry and sweep."""
+"""The components on their own and together: policies, simulators, perception, evaluator, registry and sweep."""
 
 import csv
 import subprocess
@@ -7,14 +7,14 @@ import sys
 import numpy as np
 import pytest
 
-from vision_sls.control import OpenLoopController, SLSController
+from vision_sls.control import OpenLoopPolicy, SLSPolicy
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.evaluation import Disturbance, Evaluator
 from vision_sls.experiments import ExperimentConfig, main
 from vision_sls.experiments import components as registry
 from vision_sls.experiments.scenarios import DISTURBANCES, make_scenario, short_hash
 from vision_sls.experiments.sweep import main as sweep
-from vision_sls.interfaces import Controller, Perception, Plan, Simulator
+from vision_sls.interfaces import Information, Perception, Plan, Policy, Simulator
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
 
@@ -27,9 +27,10 @@ def stored(tmp_path_factory):
     return output, Plan.load(output / "data/light-dark.npz")
 
 
-def test_components_follow_the_interfaces():
+def test_components_follow_the_interfaces(stored):
+    _, plan = stored
     m = LightDark_OF()
-    assert isinstance(SLSController(m.C), Controller) and isinstance(OpenLoopController(), Controller)
+    assert isinstance(SLSPolicy(plan, m.C, 2), Policy) and isinstance(OpenLoopPolicy(plan, 2), Policy)
     assert isinstance(ModelSimulator(m), Simulator)
     assert isinstance(ModelSensor(m), Perception)
 
@@ -43,7 +44,7 @@ def test_solver_knows_no_simulator_perception_or_figure():
 
 
 class StillSimulator:
-    """Follows the inputs exactly, and records what the controller is asked to see."""
+    """Follows the inputs exactly, and records what the policy is asked to see."""
 
     def __init__(self, model):
         self.inner, self.observed = ModelSimulator(model), []
@@ -66,16 +67,93 @@ def no_disturbance(m, N, rng, rollout):
     return Disturbance(np.zeros((m.nx, N)), np.zeros((m.ny, N)))
 
 
-def test_without_disturbance_both_controllers_follow_the_plan(stored):
+def test_without_disturbance_both_policies_follow_the_plan(stored):
     _, plan = stored
     m = LightDark_OF()
     simulator = StillSimulator(m)
-    result = Evaluator(m, no_disturbance).run(plan, plan.nominal_x[:, 0], simulator, SLSController(m.C), ModelSensor(m),
-                                              count=2, seed=0)
+    result = Evaluator(m, no_disturbance).run(plan, plan.nominal_x[:, 0], simulator, SLSPolicy(plan, m.C, 2),
+                                              ModelSensor(m), count=2, seed=0)
     for key in ("rollout_states", "rollout_states_open"):
         np.testing.assert_allclose(result[key], np.broadcast_to(plan.nominal_x, result[key].shape), atol=1e-6)
-    assert len(simulator.observed) == 2 * plan.horizon  # the open loop sees nothing
-    np.testing.assert_array_equal(simulator.observed[0], simulator.observed[1])  # the first two see the initial state
+    assert len(simulator.observed) == 2 * plan.horizon  # the open loop observes nothing
+    # at the first two steps, each environment sees its initial state
+    np.testing.assert_array_equal(simulator.observed[0], simulator.observed[2])
+
+
+def test_partial_reset_restarts_only_those_environments(stored):
+    _, plan = stored
+    m = LightDark_OF()
+    policy, fresh = SLSPolicy(plan, m.C, 2), SLSPolicy(plan, m.C, 1)
+    policy.reset(np.arange(2))
+    fresh.reset(np.arange(1))
+    y = np.ones((2, m.ny))
+    for _ in range(3):
+        policy.act({"measurement": y})
+    policy.reset(np.array([1]))
+    both = policy.act({"measurement": y})
+    np.testing.assert_array_equal(both[1], fresh.act({"measurement": y[:1]})[0])
+    assert list(policy.t) == [4, 1]
+
+
+class TorchOpenLoop:
+    """A policy written for torch: tensors in and out."""
+
+    information = Information(knows=frozenset({"plan"}))
+    device = "cpu"
+
+    def __init__(self, plan, num_envs):
+        self.inner, self.seen = OpenLoopPolicy(plan, num_envs), []
+
+    def reset(self, env_ids):
+        self.inner.reset(env_ids)
+
+    def act(self, observations):
+        import torch
+
+        self.seen.append(observations)
+        return torch.as_tensor(self.inner.act({}))
+
+
+class StateFeedback:
+    """Observes the true state, which no SLS controller gets."""
+
+    information = Information(observes=frozenset({"state"}))
+
+    def __init__(self, nu):
+        self.nu, self.seen = nu, []
+
+    def reset(self, env_ids):
+        pass
+
+    def act(self, observations):
+        self.seen.append(observations)
+        return np.zeros((len(observations["state"]), self.nu))
+
+
+def test_policies_get_only_what_they_observe(stored):
+    _, plan = stored
+    m = LightDark_OF()
+    evaluator, x0 = Evaluator(m, no_disturbance), plan.nominal_x[:, 0]
+    pytest.importorskip("torch")
+    torch_policy = TorchOpenLoop(plan, 3)
+    with_torch = evaluator.run(plan, x0, ModelSimulator(m), torch_policy, ModelSensor(m), count=3, seed=0)
+    np.testing.assert_array_equal(with_torch["rollout_states"], with_torch["rollout_states_open"])
+    assert all(observations == {} for observations in torch_policy.seen)
+    state_policy = StateFeedback(m.nu)
+    evaluator.run(plan, x0, ModelSimulator(m), state_policy, ModelSensor(m), count=3, seed=0)
+    assert set(state_policy.seen[0]) == {"state"} and state_policy.seen[0]["state"].shape == (3, m.nx)
+
+
+def test_policies_cannot_observe_what_does_not_exist(stored):
+    _, plan = stored
+    m = LightDark_OF()
+    with pytest.raises(ValueError, match="cannot observe"):
+        Information(observes=frozenset({"lidar"}))
+    image_policy = StateFeedback(m.nu)
+    image_policy.information = Information(observes=frozenset({"image"}))
+    with pytest.raises(ValueError, match="renders none"):
+        Evaluator(m, no_disturbance).run(plan, plan.nominal_x[:, 0], ModelSimulator(m), image_policy, ModelSensor(m),
+                                         count=1, seed=0)
 
 
 def test_evaluator_counts_violations():
@@ -134,6 +212,15 @@ def test_registry_resolves_the_defaults(name, simulator, perception):
 def test_wrong_components_are_rejected(arguments, tmp_path):
     with pytest.raises(SystemExit):
         main(["light-dark", *arguments, "--output", str(tmp_path)])
+
+
+def test_sweep_records_and_warns_about_what_policies_observe(tmp_path, capsys):
+    assert sweep(["light-dark", "ours", "3", "--set", "tolerance=0.002", "--vary", "controller=sls,open-loop",
+                  "--output", str(tmp_path)]) == 0
+    rows = {row["controller"]: row for row in csv.DictReader((tmp_path / "sweep.csv").open())}
+    assert (rows["sls"]["observes"], rows["sls"]["knows"]) == ("measurement", "model plan")
+    assert (rows["open-loop"]["observes"], rows["open-loop"]["knows"]) == ("-", "plan")
+    assert "observe or know different things" in capsys.readouterr().err
 
 
 def test_sweep_solves_each_plan_once(tmp_path):

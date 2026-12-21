@@ -1,14 +1,14 @@
-"""The registry: which controller, simulator and perception a configuration names. Add new ones here."""
+"""The registry: which policy (controller), simulator and perception a configuration names. Add new ones here."""
 
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from vision_sls.control import OpenLoopController, SLSController
+from vision_sls.control import OpenLoopPolicy, SLSPolicy
 from vision_sls.evaluation import Sampler
 from vision_sls.experiments.config import ExperimentConfig
 from vision_sls.experiments.scenarios import DISTURBANCES, Scenario
-from vision_sls.interfaces import Controller, Perception, Simulator
+from vision_sls.interfaces import Perception, Plan, Policy, Simulator
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
 
@@ -50,9 +50,10 @@ PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
     "model": lambda scenario, model: ModelSensor(model),  # the model's measurement equation
     "dino": _dino,  # DINOv2 and a trained head, on images
 }
-CONTROLLERS: dict[str, Callable[[Scenario], Controller]] = {
-    "sls": lambda scenario: SLSController(scenario.model.C),
-    "open-loop": lambda scenario: OpenLoopController(),
+# from the experiment, the plan and the number of environments; see interfaces.Policy
+CONTROLLERS: dict[str, Callable[[Scenario, Plan, int], Policy]] = {
+    "sls": lambda scenario, plan, num_envs: SLSPolicy(plan, scenario.model.C, num_envs),
+    "open-loop": lambda scenario, plan, num_envs: OpenLoopPolicy(plan, num_envs),
 }
 
 
@@ -77,11 +78,12 @@ def disturbance(scenario: Scenario, config: ExperimentConfig) -> Sampler:
     return scenario.sample
 
 
-def build(scenario: Scenario, config: ExperimentConfig) -> tuple[Controller, Simulator, Perception]:
-    """The components of the rollouts. The simulated robot takes the coefficients of config.true_model."""
+def build(scenario: Scenario, config: ExperimentConfig, plan: Plan) -> tuple[Policy, Simulator, Perception]:
+    """The components of the rollouts, with a policy for config.rollouts environments. The simulated robot takes the
+    coefficients of config.true_model."""
     names = resolve(scenario, config)
     model = true_model(scenario.model, config.true_model)
-    controller = CONTROLLERS[names["controller"]](scenario)
+    controller = CONTROLLERS[names["controller"]](scenario, plan, config.rollouts)
     simulator = SIMULATORS[names["simulator"]](scenario, model)
     try:
         perception = PERCEPTIONS[names["perception"]](scenario, model)

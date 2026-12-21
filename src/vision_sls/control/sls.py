@@ -1,8 +1,8 @@
-"""Output feedback from the system responses of a plan."""
+"""Policies that follow a plan: output feedback from its system responses, or its nominal inputs."""
 
 import numpy as np
 
-from vision_sls.interfaces import Plan
+from vision_sls.interfaces import Information, Observations, Plan
 
 
 def measured_step(t: int) -> int:
@@ -11,38 +11,50 @@ def measured_step(t: int) -> int:
     return max(t - 1, 0)
 
 
-class SLSController:
+class SLSPolicy:
     """u_t = nominal u_t + K_t (measurements so far - their nominal values), with K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy."""
 
-    uses_measurements = True
+    information = Information(observes=frozenset({"measurement"}), knows=frozenset({"plan", "model"}))
 
-    def __init__(self, C: np.ndarray):
+    def __init__(self, plan: Plan, C: np.ndarray, num_envs: int):
         """:param C: measurement matrix of the planner's model, gives the nominal measurements"""
-        self.C = np.asarray(C)
-
-    def reset(self, plan: Plan) -> None:
-        self.plan = plan
+        self.plan, self.C = plan, np.asarray(C)
         self.gain = plan.Phi_uy - plan.Phi_ux @ np.linalg.inv(plan.Phi_xx) @ plan.Phi_xy
-        N = plan.horizon
+        N, ny = plan.horizon, self.C.shape[0]
         self.expected = self.C @ plan.nominal_x[:, [measured_step(t) for t in range(N)]]
-        self.innovation = np.zeros((self.C.shape[0], N))
+        self.innovation = np.zeros((num_envs, ny, N))
+        self.t = np.zeros(num_envs, dtype=int)
 
-    def act(self, t: int, measurement: np.ndarray | None) -> np.ndarray:
-        if measurement is None:
-            raise ValueError("the SLS controller needs a measurement at every step")
+    def reset(self, env_ids: np.ndarray) -> None:
+        self.innovation[env_ids] = 0.0
+        self.t[env_ids] = 0
+
+    def act(self, observations: Observations) -> np.ndarray:
+        measurements = observations["measurement"]
         nu, ny = self.plan.nominal_u.shape[0], self.C.shape[0]
-        self.innovation[:, t] = np.ravel(measurement) - self.expected[:, t]
-        feedback = self.gain[t * nu : (t + 1) * nu, : (t + 1) * ny] @ self.innovation[:, : t + 1].ravel(order="F")
-        return self.plan.nominal_u[:, t] + feedback
+        inputs = np.zeros((len(self.t), nu))
+        for env, t in enumerate(self.t):  # environments may be at different steps after a partial reset
+            history = self.innovation[env]
+            history[:, t] = np.ravel(measurements[env]) - self.expected[:, t]
+            feedback = self.gain[t * nu : (t + 1) * nu, : (t + 1) * ny] @ history[:, : t + 1].ravel(order="F")
+            inputs[env] = self.plan.nominal_u[:, t] + feedback
+        self.t += 1
+        return inputs
 
 
-class OpenLoopController:
+class OpenLoopPolicy:
     """The nominal inputs, whatever is measured."""
 
-    uses_measurements = False
+    information = Information(knows=frozenset({"plan"}))
 
-    def reset(self, plan: Plan) -> None:
+    def __init__(self, plan: Plan, num_envs: int):
         self.plan = plan
+        self.t = np.zeros(num_envs, dtype=int)
 
-    def act(self, t: int, measurement: np.ndarray | None) -> np.ndarray:
-        return self.plan.nominal_u[:, t]
+    def reset(self, env_ids: np.ndarray) -> None:
+        self.t[env_ids] = 0
+
+    def act(self, observations: Observations) -> np.ndarray:
+        inputs = self.plan.nominal_u[:, self.t].T
+        self.t += 1
+        return inputs
