@@ -53,7 +53,7 @@ ignore = ["E741"]  # I is the identity
 "{expe,src/vision_sls/dyn,src/vision_sls/perception_utils,src/vision_sls/util}/**" = ["E4", "E70", "E72", "E73", "E74", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
 
 [tool.mypy]
-files = ["src/vision_sls/_compat.py", "src/vision_sls/util/table.py", "src/vision_sls/solver", "src/vision_sls/experiments",
+files = ["src/vision_sls/util/table.py", "src/vision_sls/solver", "src/vision_sls/experiments",
          "src/vision_sls/dyn", "src/vision_sls/interfaces.py", "src/vision_sls/evaluation.py",
          "src/vision_sls/control", "src/vision_sls/simulation", "src/vision_sls/perception", "tests"]
 mypy_path = "src"

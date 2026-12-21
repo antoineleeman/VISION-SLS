@@ -33,7 +33,7 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 
 To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 
-The old import paths (`from solver.SCP_OF_SLS import ...`) still work, with a deprecation warning. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
+Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the old top-level paths (`from solver...`) are gone. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
 
 The expe directory has one short script per experiment, each a front for `python -m vision_sls.experiments <scenario>`:
 
