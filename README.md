@@ -43,7 +43,7 @@ The expe directory has one short script per experiment, each a front for `python
 | `parking_lot` | `parking-lot` | `main_parking_lot.py` | `run_parking_lot_dino.py` (PyBullet and DINOv2) |
 | `quad_perception` | `quadrotor` | `main_quad10d_perception.py` | `run_quad_dino.py` (PyBullet and DINOv2) |
 | `humanoid` | `humanoid` | `main_G1_of.py` | `run_G1.py` (model measurements, PyBullet video) |
-| `hardware` | `turtlebot` | `turtlebot_plan.py` (variant CE, as on the robot) | on the robot, see the ROS 2 repository |
+| `hardware` | `turtlebot` | `turtlebot_plan.py` (variant CE, as on the robot; needs `casadi<3.8`) | on the robot, see the ROS 2 repository |
 | `light-dark` | `light-dark` with `tube=mosek` | `run_benchmark_SDP.py` (also simulates) | |
 | `parking_lot` | `parking-lot-sdp` | `run_benchmark_SDP.py` | |
 

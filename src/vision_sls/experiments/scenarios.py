@@ -300,7 +300,8 @@ def parking_lot_sdp(index: int = 0) -> Scenario:
 
 def turtlebot(index: int = 0) -> Scenario:
     """The hardware experiment, whose plan ran on the TurtleBot (variant CE). Rollouts on the robot: see the ROS 2
-    repository. OSQP as when the plan was made: qpOASES gives another plan."""
+    repository. OSQP as when the plan was made: qpOASES gives another plan. Needs CasADi 3.7: the OSQP of CasADi 3.8
+    solves one of its QPs inaccurately, and with more iterations makes another plan."""
     from vision_sls.dyn.turtlebot_of import Turtlebot_OF
 
     if index:
