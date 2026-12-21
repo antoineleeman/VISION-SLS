@@ -1,10 +1,13 @@
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from vision_sls.experiments import ExperimentConfig, main, save_rollouts
+from vision_sls.experiments import components as components
 from vision_sls.experiments.config import VARIANTS
+from vision_sls.experiments.runner import parse
 from vision_sls.experiments.scenarios import SCENARIOS, make_scenario
 
 
@@ -77,3 +80,48 @@ def test_every_task_is_well_formed(name):
     assert len(files) == 2 * len(VARIANTS)  # no run overwrites another one
     with pytest.raises(ValueError, match="no task"):
         make_scenario(ExperimentConfig(name, index=15))
+
+
+EXPERIMENT_FILES = sorted((Path(__file__).parents[1] / "expe" / "configs").glob("*.yaml"))
+
+
+@pytest.mark.parametrize("path", EXPERIMENT_FILES, ids=[path.stem for path in EXPERIMENT_FILES])
+def test_experiment_files_name_existing_components(path):
+    config = ExperimentConfig.load(path)
+    components.resolve(make_scenario(config), config)
+
+
+def test_experiment_file_sections_set_the_fields(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text("scenario: light-dark\nplan: {variant: CE, index: 2, solver: {tolerance: 1e-4}}\n"
+                    "rollouts: {count: 7, seed: 3, simulator: model, true_model: {noise*: 2}}\n")
+    config = ExperimentConfig.load(path)
+    assert config == ExperimentConfig("light-dark", "CE", index=2, seed=3, rollouts=7, solver={"tolerance": 1e-4},
+                                      simulator="model", true_model={"noise*": 2})
+    assert isinstance(config.solver["tolerance"], float)  # YAML reads 1e-4 as a string
+
+
+def test_experiment_file_round_trip(tmp_path):
+    config = ExperimentConfig("parking-lot", "nonrobust", rollouts=5, perception="model", true_model={"E*": 2.0})
+    path = tmp_path / "run.yml"
+    path.write_text(config.to_yaml())
+    assert ExperimentConfig.load(path) == config
+
+
+@pytest.mark.parametrize(("text", "message"), [
+    ("scenario: light-dark\nrollout: {count: 3}\n", "unknown settings"),
+    ("scenario: light-dark\nrollouts: {number: 3}\n", "rollouts has no setting 'number'"),
+    ("- light-dark\n", "expected a mapping"),
+])
+def test_experiment_file_mistakes_are_named(tmp_path, text, message):
+    path = tmp_path / "run.yaml"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        ExperimentConfig.load(path)
+
+
+def test_command_line_overrides_the_experiment_file(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text("scenario: light-dark\nplan: {variant: CE}\nrollouts: {count: 9, seed: 1}\n")
+    config, _ = parse(["--config", str(path), "--seed", "5"])
+    assert (config.variant, config.rollouts, config.seed) == ("CE", 9, 5)

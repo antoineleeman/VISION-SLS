@@ -15,6 +15,7 @@ dependencies = [
     "numba>=0.61",
     "numpy>=1.24,<2",
     "prettytable>=3.16",
+    "pyyaml>=6",
     "scipy>=1.14",
     "shapely>=2.0",
 ]
@@ -23,7 +24,7 @@ dependencies = [
 # models with a learned perception error bound
 perception = ["drake>=1.12", "sympy>=1.14", "torch>=2.0.1", "typing-extensions"]
 # rollouts through the PyBullet cameras and the DINOv2 networks; downloads DINOv2 on first use
-images = ["dotmap>=1.3", "params-proto>=2.13", "pillow>=10", "pybullet>=3.2.5", "pyyaml>=6", "torch>=2.0.1",
+images = ["dotmap>=1.3", "params-proto>=2.13", "pillow>=10", "pybullet>=3.2.5", "torch>=2.0.1",
           "torchvision>=0.15", "tqdm>=4.66"]
 # MOSEK benchmarks, needs a licence
 sdp = ["mosek>=11"]

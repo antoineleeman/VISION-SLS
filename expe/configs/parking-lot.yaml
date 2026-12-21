@@ -1,0 +1,12 @@
+# The 4D car as in the paper, through PyBullet and DINOv2 (Fig. 4). Plan first, then the rollouts:
+#   python -m vision_sls.experiments --config expe/configs/parking-lot.yaml
+scenario: parking-lot
+plan:
+  variant: ours
+  index: 0
+rollouts:
+  count: 50
+  seed: 42
+  controller: sls
+  simulator: pybullet
+  perception: dino
