@@ -42,6 +42,8 @@ class QP(OCP):
         self.q_cost_quad = None
         self.init_guess = None
         self.initialize_solver(obstacles)
+        if not obstacles:  # the model's own dynamics, so that the QP can be solved as it is; SCP replaces them
+            self.update_dynamics(self.A_list, self.B_list, self.E_list, self.g_list)
 
     def solve(self, x0, obstacles=()):
         """

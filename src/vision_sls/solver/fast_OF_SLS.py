@@ -60,6 +60,10 @@ class fast_OF_SLS(OCP_OF):
             if self.save_it_data:
                 self.it_data[i] = self.current_iteration.copy()
 
+        if status in (Status.CONVERGED, Status.MAX_ITERATIONS):
+            it = self.current_iteration
+            it["cost_tube"] = self.evaluate_tube_cost()
+            it["cost"] = it["cost_tube"] + it["cost_nominal"]
         if self.verbose:
             print(f"Fast-SLS: {status.value} after {i + 1} iterations")
         solution = {**self.current_iteration, "status": status, "iterations": i, "it_data": self.it_data.copy()}
