@@ -7,7 +7,7 @@
 2. Create a Conda environment and install dependencies:
    - Linux: `conda env create -f safe-perception-sls.yml && conda activate safe-perception-sls`
    - macOS (Apple silicon): `conda env create -f environment-macos.yml && conda activate vision-sls`
-   - `pip install -e ".[dev]"`
+   - `pip install -e ".[dev]"`; add `images` for the rollouts through PyBullet and DINOv2: `pip install -e ".[dev,images]"`
 
 The SDP benchmarks and the error-bound fits need a [MOSEK license](https://www.mosek.com/products/academic-licenses/) in `~/mosek/mosek.lic`.
 
@@ -17,12 +17,21 @@ The ROS2 code for running hardware experiment is in [this repo](https://github.c
 
 ## Introduction to Repo Layout
 
-The code is one package, `vision_sls`, in `src/vision_sls`:
-   - `dyn`: dynamics and measurement models used in the experiments
-   - `solver`: our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark)
-   - `experiments`: the problems of the paper (`scenarios.py`), closed-loop simulation and run records
-   - `perception_utils`: perception networks, datasets and training
-   - `util`: plots, checks and geometry
+The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one job and meets the others through the interfaces of `interfaces.py`:
+
+| Part | Job | Knows nothing of |
+| --- | --- | --- |
+| `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
+| `dyn` | dynamics and measurement models | simulators, networks |
+| `control` | controllers that follow a plan: `SLSController` (output feedback), `OpenLoopController` | simulators, networks |
+| `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images | the solver |
+| `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), and the learned noise bounds | the solver |
+| `evaluation` | `Evaluator` runs the rollouts and measures success and constraint violations | which simulator or network |
+| `experiments` | the problems of the paper (`scenarios.py`), the registry of components (`components.py`), the runner, sweeps and run records | |
+
+`perception_utils` (networks, datasets and training) and `util` (plots, checks and geometry) are not redesigned yet.
+
+To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 
 The old import paths (`from solver.SCP_OF_SLS import ...`) still work, with a deprecation warning. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
 
@@ -45,6 +54,20 @@ The planner scripts and the parking lot and quadrotor rollout scripts take the s
    - `--index 3` for another start and goal, `--seed 1` for other disturbances, `--set tolerance=1e-4` for any option of `SolverConfig`
 
 `python -m vision_sls.experiments parking-lot CE` runs a planner from any folder; `--output` selects where the results go. The humanoid needs its data files, so run it from `expe/humanoid`.
+
+The rollouts can use other components and another robot than the planner's model:
+   - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
+   - `--controller open-loop` applies the nominal inputs only
+   - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark
+
+Such rollouts have the components in their file name, so they don't replace those of the paper.
+
+A sweep runs a grid of such settings and gathers the success and violation rates in `sweep.csv`; each plan is solved once and reused by later sweeps in the same folder:
+
+```
+python -m vision_sls.experiments.sweep parking-lot --simulator model --perception model \
+    --vary "true.E*=1,2,4" --vary variant=ours,nonrobust --output sweeps/parking --jobs 4
+```
 
 Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`: configuration, outcome, commit and package versions. `--config <record>` repeats the run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
 

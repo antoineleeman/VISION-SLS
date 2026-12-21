@@ -27,13 +27,19 @@ class Quad10d(Model):
         
         self.nw = self.nx
 
+        # physical coefficients, attributes so that a simulation can use other values than the planner
+        self.dx = 0  # drag on the position
+        self.dvx, self.dvy, self.dvz = 3, 3, 1  # drag on the velocity
+        self.d1, self.d2, self.d3, self.d4 = 10, 10, 10, 10  # damping of the angles and their rates
+        self.grav = 9.81
+        self.kT = 1.  # thrust per input
+        self.n0 = 50.  # angular acceleration per input
+
     def ode(self, X, u, w):
-        dx, dy, dz = 0, 0, 0
-        dvx, dvy, dvz = 3, 3, 1
-        d1, d2, d3, d4 = 10, 10, 10, 10
-        grav = 9.81
-        kT = 1.
-        n0 = 50.
+        dx = self.dx
+        dvx, dvy, dvz = self.dvx, self.dvy, self.dvz
+        d1, d2, d3, d4 = self.d1, self.d2, self.d3, self.d4
+        grav, kT, n0 = self.grav, self.kT, self.n0
         x_dot = X[3] - dx * X[0]
         y_dot = X[4] - dx * X[1]
         z_dot = X[5] - dx * X[2]

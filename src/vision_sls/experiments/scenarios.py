@@ -1,5 +1,7 @@
-"""The experiments: model, problem and solver options of each."""
+"""The experiments: model, problem and solver options of each, and the scene and network that test them."""
 
+import hashlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -7,8 +9,8 @@ from typing import Any
 
 import numpy as np
 
+from vision_sls.evaluation import Disturbance, Sampler, unit
 from vision_sls.experiments.config import VARIANTS, ExperimentConfig
-from vision_sls.experiments.rollout import Disturbance, Sampler, unit
 from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 
@@ -30,8 +32,14 @@ class Scenario:
     sample: Sampler | None = None  # disturbances of the rollouts
     default_names: tuple[str, str] | None = None  # plan and rollouts of variant ours, index 0, if not as usual
     needs_convergence: bool = True
-    simulate_after_planning: bool = False  # with the sensor model
+    simulate_after_planning: bool = False
     plot: bool = True
+    # the rollouts by default, see vision_sls.experiments.components
+    simulator: str = "model"
+    perception: str = "model"
+    assets: str | None = None  # folder in expe with the scene and network files
+    camera: Callable[[Path], Any] | None = None  # from the assets, renders the image at a state
+    network: Callable[[Path, Any], Any] | None = None  # from the assets and the planner's model, a perception
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
         defaults = {"parallel": True, "verbose": False, "save_it_data": False}
@@ -44,11 +52,22 @@ class Scenario:
                           obstacles=self.obstacles, config=self.solver_config(config))
 
     def file_names(self, config: ExperimentConfig) -> tuple[str, str]:
-        """Plan and rollouts, without extension."""
+        """Plan and rollouts, without extension. Rollouts with other components or coefficients than the default
+        ones have them in their name, and do not replace those of the paper."""
         if self.default_names and config.variant == "ours" and config.index == 0:
-            return self.default_names
-        run = f"{config.index}" if config.variant == "ours" else f"{config.variant}_{config.index}"
-        return f"{self.plan_name}_{run}", f"rollout_{run}"
+            plan, rollouts = self.default_names
+        else:
+            run = f"{config.index}" if config.variant == "ours" else f"{config.variant}_{config.index}"
+            plan, rollouts = f"{self.plan_name}_{run}", f"rollout_{run}"
+        chosen = ((config.controller, "sls"), (config.simulator, self.simulator), (config.perception, self.perception))
+        parts = [name for name, default in chosen if name is not None and name != default]
+        if config.true_model:
+            parts.append("true-" + short_hash(config.true_model))
+        return plan, "_".join([rollouts, *parts])
+
+
+def short_hash(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:8]
 
 
 def light_dark(index: int = 0) -> Scenario:
@@ -95,6 +114,21 @@ PARKING_GOALS = {  # goal, then smallest and largest final position
     "top": ((0.0, 1.5), (-0.2, 1.3), (0.2, 1.7)),
     "bottom": ((0.0, -1.25), (-0.2, -1.45), (0.2, -1.05)),
 }
+PARKING_OFFSET = np.array([3., 0., 0., 0.])  # from the planner's coordinates to those of the scene and network
+
+
+def parking_camera(assets: Path) -> Any:
+    from vision_sls.simulation.pybullet_scenes import ParkingLotCamera
+
+    return ParkingLotCamera(assets, PARKING_OFFSET)
+
+
+def parking_network(assets: Path, model: Any) -> Any:
+    from vision_sls.perception.dino import DinoPerception
+
+    return DinoPerception.parking_lot(assets, model.C, PARKING_OFFSET)
+
+
 PARKING_TASKS = (  # x, y, heading, goal
     (-2.1, -1.75, np.pi / 2, "entry"), (-2.5, -1.5, 0.0, "center"), (-2.5, -1.0, 0.0, "center"),
     (-2.0, 1.5, 0.0, "center"), (-1.25, 1.2, 0.0, "center"), (-0.75, 1.75, -np.pi / 2, "center"),
@@ -119,7 +153,9 @@ def parking_lot(index: int = 0) -> Scenario:
     return Scenario(model=m, N=30, Q=np.diag([1.0, 1.0, 0.0, 0.0]), R=0.5 * np.eye(m.nu),
                     Qf=np.diag([100.0, 100.0, 0.0, 10.0]), regularization=(1e5, 1e5, 3e6),
                     x0=np.array([x, y, heading, 0.0]), xG=np.array([*target, 0.0, 0.0]), obstacles=obstacles,
-                    solver={"H_reg_coef": 1.0}, sample=sample_worst_cases_first, plan_name="unicycle_of_perception")
+                    solver={"H_reg_coef": 1.0}, sample=sample_worst_cases_first, plan_name="unicycle_of_perception",
+                    simulator="pybullet", perception="dino", assets="parking_lot", camera=parking_camera,
+                    network=parking_network)
 
 
 # position, velocity, angles and their rates: see Quad10d
@@ -189,6 +225,18 @@ QUADROTOR_GOALS = (
 )
 
 
+def quadrotor_camera(assets: Path) -> Any:
+    from vision_sls.simulation.pybullet_scenes import QuadrotorCamera
+
+    return QuadrotorCamera(assets)
+
+
+def quadrotor_network(assets: Path, model: Any) -> Any:
+    from vision_sls.perception.dino import DinoPerception
+
+    return DinoPerception.quadrotor(assets)
+
+
 def quadrotor(index: int = 0) -> Scenario:
     from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 
@@ -199,7 +247,9 @@ def quadrotor(index: int = 0) -> Scenario:
                     Qf=np.diag([50.0] * 3 + [5.0] * 4 + [1.0] * 3), regularization=(5e5, 5e5, 5e5),
                     x0=np.array(QUADROTOR_STARTS[index]), xG=np.array(QUADROTOR_GOALS[index]),
                     obstacles=tuple((np.array(center), 0.2) for center in centers), solver={"H_reg_coef": 1e-6},
-                    position_dims=3, sample=sample_worst_cases_first, plan_name="quad10d_perception")
+                    position_dims=3, sample=sample_worst_cases_first, plan_name="quad10d_perception",
+                    simulator="pybullet", perception="dino", assets="quad_perception", camera=quadrotor_camera,
+                    network=quadrotor_network)
 
 
 def humanoid(index: int = 0) -> Scenario:

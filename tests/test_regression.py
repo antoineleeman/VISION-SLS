@@ -28,9 +28,6 @@ for variant in ("ours", "CE", "nonrobust"):
 @pytest.mark.regression
 @pytest.mark.parametrize(("script", "variant", "name"), CASES, ids=[case[2] for case in CASES])
 def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
-    if script != CASES[0][0]:
-        pytest.importorskip("pydrake")
-        pytest.importorskip("torch")
     env = os.environ | {"MPLBACKEND": "Agg"}
     cmd = [sys.executable, str(ROOT / "expe" / script), *variant.split()]
     run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)

@@ -22,9 +22,12 @@ dependencies = [
 [project.optional-dependencies]
 # models with a learned perception error bound
 perception = ["drake>=1.12", "sympy>=1.14", "torch>=2.0.1", "typing-extensions"]
+# rollouts through the PyBullet cameras and the DINOv2 networks; downloads DINOv2 on first use
+images = ["dotmap>=1.3", "params-proto>=2.13", "pillow>=10", "pybullet>=3.2.5", "pyyaml>=6", "torch>=2.0.1",
+          "torchvision>=0.15", "tqdm>=4.66"]
 # MOSEK benchmarks, needs a licence
 sdp = ["mosek>=11"]
-dev = ["mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0"]
+dev = ["mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0", "types-PyYAML"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -51,10 +54,15 @@ ignore = ["E741"]  # I is the identity
 
 [tool.mypy]
 files = ["src/vision_sls/_compat.py", "src/vision_sls/util/table.py", "src/vision_sls/solver", "src/vision_sls/experiments",
-         "src/vision_sls/dyn", "tests"]
+         "src/vision_sls/dyn", "src/vision_sls/interfaces.py", "src/vision_sls/evaluation.py",
+         "src/vision_sls/control", "src/vision_sls/simulation", "src/vision_sls/perception", "tests"]
 mypy_path = "src"
 ignore_missing_imports = true
 explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "vision_sls.perception_utils.*"  # the training code, not redesigned yet
+follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 module = "pydrake.*"  # its type stubs do not parse

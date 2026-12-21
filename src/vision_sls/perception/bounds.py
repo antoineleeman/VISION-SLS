@@ -1,0 +1,162 @@
+"""Learned bounds of the perception error: how large the measurement noise is at a state.
+
+Each bound was fitted to the images of one simulator, through one perception network, and is only valid for that pair.
+The robot models take one to state their measurement equation; the solver differentiates it through CasADi.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import casadi as ca
+import numpy as np
+
+DATA = Path(__file__).parent / "data"
+
+
+class UnicycleNoiseBound:
+    """Parking lot: polynomial of degree 3 in the position, with x shifted by 3 m, at least theta_bias.
+
+    Fitted on PyBullet images of the parking lot through the DINOv2 network of expe/parking_lot.
+    """
+
+    def __init__(self, path: str | Path = DATA / "unicycle_observability_bound_ppoly_097_300000_val_3_0.97_0.04.npz"):
+        loaded = np.load(path, allow_pickle=True)
+        self.theta_poly, self.theta_bias = loaded["theta_poly"][:, None], loaded["theta_bias"][0]
+
+    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+        """At a state, a CasADi expression or a numpy array whose first axis is the state."""
+        x0 = x[0] + 3  # shift the disturbance map to left by 3
+        x1 = x[1]
+        theta = self.theta_poly
+        e = 1*theta[0,0] + x1*theta[1,0] + x1**2*theta[2,0] + x1**3*theta[3,0] + \
+            x0*theta[4,0] + x0*x1*theta[5,0] + x0*x1**2*theta[6,0] + \
+            x0**2*theta[7,0] + x0**2*x1*theta[8,0] + x0**3*theta[9,0]
+        if isinstance(x, ca.MX):
+            return ca.fmax(e, self.theta_bias) * scale
+        return np.maximum(e, self.theta_bias) * scale
+
+
+def quadrotor_monomials() -> ca.Function:
+    """The 126 monomials of degree up to 4 in x, y, z and the two tilt angles, in the order of the fit."""
+    x = ca.MX.sym("state", 10)
+    x0, x1, x2, x3, x4 = x[0] , x[1] , x[2] , x[6], x[7]
+    return ca.Function("poly", [x], [1, x4, x4**2, x4**3, x4**4,
+        x3, x3 * x4, x3 * x4**2, x3 * x4**3,
+        x3**2, x3**2 * x4, x3**2 * x4**2,
+        x3**3, x3**3 * x4, x3**4,
+        x2, x2 * x4, x2 * x4**2, x2 * x4**3,
+        x2 * x3, x2 * x3 * x4, x2 * x3 * x4**2,
+        x2 * x3**2, x2 * x3**2 * x4, x2 * x3**3,
+        x2**2, x2**2 * x4, x2**2 * x4**2,
+        x2**2 * x3, x2**2 * x3 * x4, x2**2 * x3**2,
+        x2**3, x2**3 * x4, x2**3 * x3, x2**4,
+        x1, x1 * x4, x1 * x4**2, x1 * x4**3,
+        x1 * x3,
+        x1 * x3 * x4,
+        x1 * x3 * x4**2,
+        x1 * x3**2,
+        x1 * x3**2 * x4,
+        x1 * x3**3,
+        x1 * x2,
+        x1 * x2 * x4,
+        x1 * x2 * x4**2,
+        x1 * x2 * x3,
+        x1 * x2 * x3 * x4,
+        x1 * x2 * x3**2,
+        x1 * x2**2,
+        x1 * x2**2 * x4,
+        x1 * x2**2 * x3,
+        x1 * x2**3,
+        x1**2,
+        x1**2 * x4,
+        x1**2 * x4**2,
+        x1**2 * x3,
+        x1**2 * x3 * x4,
+        x1**2 * x3**2,
+        x1**2 * x2,
+        x1**2 * x2 * x4,
+        x1**2 * x2 * x3,
+        x1**2 * x2**2,
+        x1**3,
+        x1**3 * x4,
+        x1**3 * x3,
+        x1**3 * x2,
+        x1**4,
+        x0,
+        x0 * x4,
+        x0 * x4**2,
+        x0 * x4**3,
+        x0 * x3,
+        x0 * x3 * x4,
+        x0 * x3 * x4**2,
+        x0 * x3**2,
+        x0 * x3**2 * x4,
+        x0 * x3**3,
+        x0 * x2,
+        x0 * x2 * x4,
+        x0 * x2 * x4**2,
+        x0 * x2 * x3,
+        x0 * x2 * x3 * x4,
+        x0 * x2 * x3**2,
+        x0 * x2**2,
+        x0 * x2**2 * x4,
+        x0 * x2**2 * x3,
+        x0 * x2**3,
+        x0 * x1,
+        x0 * x1 * x4,
+        x0 * x1 * x4**2,
+        x0 * x1 * x3,
+        x0 * x1 * x3 * x4,
+        x0 * x1 * x3**2,
+        x0 * x1 * x2,
+        x0 * x1 * x2 * x4,
+        x0 * x1 * x2 * x3,
+        x0 * x1 * x2**2,
+        x0 * x1**2,
+        x0 * x1**2 * x4,
+        x0 * x1**2 * x3,
+        x0 * x1**2 * x2,
+        x0 * x1**3,
+        x0**2,
+        x0**2 * x4,
+        x0**2 * x4**2,
+        x0**2 * x3,
+        x0**2 * x3 * x4,
+        x0**2 * x3**2,
+        x0**2 * x2,
+        x0**2 * x2 * x4,
+        x0**2 * x2 * x3,
+        x0**2 * x2**2,
+        x0**2 * x1,
+        x0**2 * x1 * x4,
+        x0**2 * x1 * x3,
+        x0**2 * x1 * x2,
+        x0**2 * x1**2,
+        x0**3,
+        x0**3 * x4,
+        x0**3 * x3,
+        x0**3 * x2,
+        x0**3 * x1,
+        x0**4
+    ])
+
+
+class QuadrotorNoiseBound:
+    """Quadrotor: one polynomial of degree 4 per measurement, at least 0.
+
+    Fitted on PyBullet images of the snowy forest through the DINOv2 network of expe/quad_perception.
+    """
+
+    def __init__(self, path: str | Path = DATA / "theta_lp_large_new2_val.npz"):
+        self.theta_poly = np.load(path)["theta_poly"]  # [monomials, measurements], float32 as fitted
+        self.theta_bias = 0.
+        self.monomials = quadrotor_monomials()
+
+    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+        """One value per measurement, at a state: a CasADi expression or a numpy vector."""
+        mons_val = self.monomials(x)
+        if isinstance(x, ca.MX):
+            e = self.theta_poly.T @ mons_val
+            return ca.fmax(ca.vertcat(*e), self.theta_bias) * scale
+        e = self.theta_poly.T @ np.array(mons_val).squeeze()
+        return np.maximum(e, self.theta_bias) * scale

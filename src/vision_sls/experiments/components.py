@@ -1,0 +1,74 @@
+"""The registry: which controller, simulator and perception a configuration names. Add new ones here."""
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from vision_sls.control import OpenLoopController, SLSController
+from vision_sls.experiments.config import ExperimentConfig
+from vision_sls.experiments.scenarios import Scenario
+from vision_sls.interfaces import Controller, Perception, Simulator
+from vision_sls.perception import ModelSensor
+from vision_sls.simulation import ModelSimulator, true_model
+
+ROOT = Path(__file__).resolve().parents[3]  # the repository: scenes and networks are in expe/<scenario>
+
+
+def assets(scenario: Scenario) -> Path:
+    if scenario.assets is None:
+        raise ValueError("this experiment has no scene or network files")
+    folder = ROOT / "expe" / scenario.assets
+    if not folder.is_dir():
+        raise FileNotFoundError(f"{folder} not found: images need a checkout of the repository")
+    return folder
+
+
+def _pybullet(scenario: Scenario, model: Any) -> Simulator:
+    if scenario.camera is None:
+        raise ValueError("this experiment has no PyBullet scene")
+    return ModelSimulator(model, camera=scenario.camera(assets(scenario)))
+
+
+def _dino(scenario: Scenario, model: Any) -> Perception:
+    if scenario.network is None:
+        raise ValueError("this experiment has no perception network")
+    return scenario.network(assets(scenario), scenario.model)
+
+
+# from the experiment and the simulated robot's model
+SIMULATORS: dict[str, Callable[[Scenario, Any], Simulator]] = {
+    "model": lambda scenario, model: ModelSimulator(model),  # the model's equations, observes the state
+    "pybullet": _pybullet,  # the model's equations, observes a rendered image
+}
+PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
+    "model": lambda scenario, model: ModelSensor(model),  # the model's measurement equation
+    "dino": _dino,  # DINOv2 and a trained head, on images
+}
+CONTROLLERS: dict[str, Callable[[Scenario], Controller]] = {
+    "sls": lambda scenario: SLSController(scenario.model.C),
+    "open-loop": lambda scenario: OpenLoopController(),
+}
+
+
+def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
+    """Names of the controller, simulator and perception: those of the configuration, else of the experiment."""
+    names = {"controller": config.controller, "simulator": config.simulator or scenario.simulator,
+             "perception": config.perception or scenario.perception}
+    for kind, registry in (("controller", CONTROLLERS), ("simulator", SIMULATORS), ("perception", PERCEPTIONS)):
+        if names[kind] not in registry:
+            raise ValueError(f"unknown {kind} {names[kind]!r}, choose from {', '.join(registry)}")
+    return names
+
+
+def build(scenario: Scenario, config: ExperimentConfig) -> tuple[Controller, Simulator, Perception]:
+    """The components of the rollouts. The simulated robot takes the coefficients of config.true_model."""
+    names = resolve(scenario, config)
+    model = true_model(scenario.model, config.true_model)
+    controller = CONTROLLERS[names["controller"]](scenario)
+    simulator = SIMULATORS[names["simulator"]](scenario, model)
+    try:
+        perception = PERCEPTIONS[names["perception"]](scenario, model)
+    except BaseException:
+        simulator.close()
+        raise
+    return controller, simulator, perception

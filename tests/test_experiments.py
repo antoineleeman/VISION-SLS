@@ -19,13 +19,15 @@ def run(tmp_path_factory):
 def test_record_describes_the_run(run):
     record = json.loads((run / "data/light-dark.json").read_text())
     assert record["config"] == {"scenario": "light-dark", "variant": "ours", "index": 0, "seed": 7, "rollouts": 20,
-                                "solver": {"tolerance": 0.002}}
+                                "solver": {"tolerance": 0.002}, "controller": "sls", "simulator": None,
+                                "perception": None, "true_model": {}}
     assert record["status"] == "converged"
     assert record["solver"]["tolerance"] == 0.002
     assert {"casadi", "numpy"} <= set(record["packages"])
     rollouts = json.loads((run / "data/rollout.json").read_text())
     assert rollouts["plan_sha256"] == record["sha256"]
     assert rollouts["success_rate"] == 1 and rollouts["violation_rate"] == 0
+    assert rollouts["components"] == {"controller": "sls", "simulator": "model", "perception": "model"}
     assert (run / "imgs/light-dark.png").exists()
 
 
@@ -64,9 +66,6 @@ def test_wrong_arguments_are_rejected(arguments, tmp_path):
 
 @pytest.mark.parametrize("name", ["light-dark", "parking-lot", "quadrotor"])
 def test_every_task_is_well_formed(name):
-    if name != "light-dark":
-        pytest.importorskip("pydrake")
-        pytest.importorskip("torch")
     for index in range(15):
         scenario = SCENARIOS[name](index)
         m = scenario.model
