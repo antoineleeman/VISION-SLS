@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from vision_sls.control import OpenLoopController, SLSController
+from vision_sls.evaluation import Sampler
 from vision_sls.experiments.config import ExperimentConfig
-from vision_sls.experiments.scenarios import Scenario
+from vision_sls.experiments.scenarios import DISTURBANCES, Scenario
 from vision_sls.interfaces import Controller, Perception, Simulator
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
@@ -23,10 +24,15 @@ def assets(scenario: Scenario) -> Path:
     return folder
 
 
-def _pybullet(scenario: Scenario, model: Any) -> Simulator:
+def camera(scenario: Scenario) -> Any:
+    """The scenario's PyBullet camera, from its scene files if it has any."""
     if scenario.camera is None:
         raise ValueError("this experiment has no PyBullet scene")
-    return ModelSimulator(model, camera=scenario.camera(assets(scenario)))
+    return scenario.camera(assets(scenario) if scenario.assets else None)
+
+
+def _pybullet(scenario: Scenario, model: Any) -> Simulator:
+    return ModelSimulator(model, camera=camera(scenario))
 
 
 def _dino(scenario: Scenario, model: Any) -> Perception:
@@ -57,7 +63,18 @@ def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
     for kind, registry in (("controller", CONTROLLERS), ("simulator", SIMULATORS), ("perception", PERCEPTIONS)):
         if names[kind] not in registry:
             raise ValueError(f"unknown {kind} {names[kind]!r}, choose from {', '.join(registry)}")
+    if config.disturbance is not None and config.disturbance not in DISTURBANCES:
+        raise ValueError(f"unknown disturbance {config.disturbance!r}, choose from {', '.join(DISTURBANCES)}")
     return names
+
+
+def disturbance(scenario: Scenario, config: ExperimentConfig) -> Sampler:
+    """The disturbances of the rollouts: those the configuration names, else the scenario's."""
+    if config.disturbance is not None:
+        return DISTURBANCES[config.disturbance]
+    if scenario.sample is None:
+        raise ValueError(f"{config.scenario} has no disturbances for rollouts, choose one with --disturbance")
+    return scenario.sample
 
 
 def build(scenario: Scenario, config: ExperimentConfig) -> tuple[Controller, Simulator, Perception]:

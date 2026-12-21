@@ -160,3 +160,27 @@ class QuadrotorNoiseBound:
             return ca.fmax(ca.vertcat(*e), self.theta_bias) * scale
         e = self.theta_poly.T @ np.array(mons_val).squeeze()
         return np.maximum(e, self.theta_bias) * scale
+
+
+class TurtlebotNoiseBound:
+    """TurtleBot: polynomial of degree 3 in the position and heading, at least theta_bias.
+
+    Fitted on the images of the hardware experiment (expe/hardware). The hardware plan does not use it: its measurement
+    noise is constant, see Turtlebot_OF.
+    """
+
+    def __init__(self, path: str | Path = DATA / "turtlebot_error_bound3_0.95_0.06.npz"):
+        loaded = np.load(path, allow_pickle=True)
+        self.theta_poly, self.theta_bias = loaded["theta_poly"][:, None], loaded["theta_bias"]
+
+    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+        x0, x1, x2 = x[0], x[1], x[2]
+        theta = self.theta_poly
+        e = 1*theta[0,0] + x2*theta[1,0] + x2**2*theta[2,0] + x2**3*theta[3,0] + \
+            x1*theta[4,0] + x1*x2*theta[5,0] + x1*x2**2*theta[6,0] + x1**2*theta[7,0] + \
+            x1**2*x2*theta[8,0] + x1**3*theta[9,0] + x0*theta[10,0] + x0*x2*theta[11,0] + \
+            x0*x2**2*theta[12,0] + x0*x1*theta[13,0] + x0*x1*x2*theta[14,0] + x0*x1**2*theta[15,0] + \
+            x0**2*theta[16,0] + x0**2*x2*theta[17,0] + x0**2*x1*theta[18,0] + x0**3*theta[19,0]
+        if isinstance(x, ca.MX):
+            return ca.fmax(e, self.theta_bias) * scale
+        return max(e, self.theta_bias) * scale

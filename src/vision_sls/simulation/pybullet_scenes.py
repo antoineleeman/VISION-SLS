@@ -122,3 +122,37 @@ class QuadrotorCamera:
 
     def close(self) -> None:
         self.env.disconnect()
+
+
+G1_JOINTS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)  # in the URDF, by state
+
+
+class G1Camera:
+    """The humanoid seen from the front, for videos only: its measurements do not come from images."""
+
+    def __init__(self, gui: bool = True):
+        from vision_sls.dyn import G1
+
+        self.env = env = _connect(gui)
+        env.setTimeStep(1 / 240)
+        env.loadURDF(str(Path(pybullet_data.getDataPath()) / "plane.urdf"))
+        env.setGravity(0, 0, 0)
+        self.robot = env.loadURDF(str(Path(G1.__path__[0]) / "g1_23dof.urdf"), globalScaling=0.5)
+        _settle(env)
+        self.view_matrix = None  # looks at where the first image is taken
+        self.projection_matrix = env.computeProjectionMatrixFOV(fov=90, aspect=1., nearVal=0.02, farVal=25.5)
+
+    def __call__(self, state: np.ndarray) -> np.ndarray:
+        base = np.array(state[:3], dtype=float)
+        base[2] -= 0.4
+        self.env.resetBasePositionAndOrientation(self.robot, base, state[3:7] / np.linalg.norm(state[3:7]))
+        for i, joint in enumerate(G1_JOINTS):
+            self.env.resetJointState(self.robot, joint, state[i + 7])
+        if self.view_matrix is None:
+            target = np.array(self.env.getBasePositionAndOrientation(self.robot)[0])
+            self.view_matrix = self.env.computeViewMatrix(cameraEyePosition=list(target + np.array([1., 0., 0.5])),
+                                                          cameraTargetPosition=list(target), cameraUpVector=[0, 0, 1.0])
+        return _render(self.env, self.view_matrix, self.projection_matrix)
+
+    def close(self) -> None:
+        self.env.disconnect()

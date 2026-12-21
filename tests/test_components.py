@@ -12,7 +12,7 @@ from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.evaluation import Disturbance, Evaluator
 from vision_sls.experiments import ExperimentConfig, main
 from vision_sls.experiments import components as registry
-from vision_sls.experiments.scenarios import make_scenario, short_hash
+from vision_sls.experiments.scenarios import DISTURBANCES, make_scenario, short_hash
 from vision_sls.experiments.sweep import main as sweep
 from vision_sls.interfaces import Controller, Perception, Plan, Simulator
 from vision_sls.perception import ModelSensor
@@ -154,3 +154,46 @@ def test_sweep_solves_each_plan_once(tmp_path):
 def test_sweep_rejects_wrong_axes(axis, tmp_path):
     with pytest.raises(SystemExit):
         sweep(["light-dark", "--vary", axis, "--output", str(tmp_path)])
+
+
+@pytest.mark.parametrize("name", ["turtlebot", "parking-lot-sdp"])  # the humanoid needs its compiled dynamics
+def test_single_task_experiments(name):
+    scenario = make_scenario(ExperimentConfig(name))
+    assert scenario.x0.shape == (scenario.model.nx,)
+    with pytest.raises(ValueError, match="no task"):
+        make_scenario(ExperimentConfig(name, index=1))
+
+
+def test_turtlebot_plans_as_on_the_robot():
+    scenario = make_scenario(ExperimentConfig("turtlebot", "CE"))
+    config = scenario.solver_config(ExperimentConfig("turtlebot", "CE"))
+    assert config.certainty_equivalent and config.qp_solver == "osqp" and config.H_reg_coef == 2.0
+    m = scenario.model
+    np.testing.assert_array_equal(np.ravel(m.measurement(np.ones(5), np.ones(3))), m.C @ np.ones(5) + 0.05)
+
+
+def test_disturbance_models():
+    m = LightDark_OF()
+    rng = np.random.RandomState(3)
+    uniform = DISTURBANCES["uniform"](m, 5, rng, 0)
+    np.testing.assert_allclose(np.linalg.norm(uniform.process, axis=0), 1.0)
+    assert uniform.initial is None
+    down = DISTURBANCES["one-state-down"](m, 5, rng, 1)
+    assert (down.process[1] == -1).all() and (down.process[0] == 0).all()
+    assert (DISTURBANCES["one-state-down"](m, 5, rng, m.nx).process == 0).all()
+
+
+def test_disturbance_option_changes_the_rollouts(stored):
+    output, _ = stored
+    assert main(["light-dark", "ours", "5", "--disturbance", "uniform", "--output", str(output)], simulate_only=True) == 0
+    assert np.load(output / "data/rollout_uniform.npz")["rollout_states"].shape[0] == 5
+    with pytest.raises(SystemExit):
+        main(["light-dark", "--disturbance", "unknown", "--output", str(output)])
+
+
+def test_solver_config_selects_the_tube():
+    from vision_sls.solver.config import SolverConfig
+
+    assert SolverConfig(tube="mosek").tube == "mosek"
+    with pytest.raises(ValueError, match="tube"):
+        SolverConfig(tube="sdp")

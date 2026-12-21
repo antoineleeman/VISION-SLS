@@ -16,7 +16,8 @@ GOLDEN = Path(__file__).parent / "golden"
 KEYS = ("nominal_traj", "nominal_input", "backoff", "backoff_f")
 ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package versions by 1e-14
 
-CASES = [("light-dark/main_light_dark.py", "", "light-dark")]
+# the hardware plan as the original code made it, with OSQP
+CASES = [("light-dark/main_light_dark.py", "", "light-dark"), ("hardware/turtlebot_plan.py", "", "turtlebot_CE_0")]
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
     CASES += [

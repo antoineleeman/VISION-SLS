@@ -17,12 +17,15 @@ class SolverConfig:
     fast_tolerance: float = 1e-3
     min_backoff: float = 1e-10
     qp_solver: str = "qpoases"  # exact; "osqp" is less accurate but handles large problems
+    tube: str = "riccati"  # how the tube is synthesised; "mosek": one SDP, the benchmark, needs a MOSEK licence
 
     parallel: bool = False  # compile the recursions with Numba and run them in parallel
     verbose: bool = True
     save_it_data: bool = True
 
     def __post_init__(self):
+        if self.tube not in ("riccati", "mosek"):
+            raise ValueError(f"tube must be riccati or mosek, got {self.tube!r}")
         for name in ("max_iterations", "tolerance", "fast_max_iterations", "fast_tolerance", "min_backoff"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)}")

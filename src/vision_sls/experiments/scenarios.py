@@ -33,12 +33,13 @@ class Scenario:
     default_names: tuple[str, str] | None = None  # plan and rollouts of variant ours, index 0, if not as usual
     needs_convergence: bool = True
     simulate_after_planning: bool = False
+    rollouts_start_at_plan: bool = False  # at the plan's first state, else at x0; they differ by the solver's tolerance
     plot: bool = True
     # the rollouts by default, see vision_sls.experiments.components
     simulator: str = "model"
     perception: str = "model"
     assets: str | None = None  # folder in expe with the scene and network files
-    camera: Callable[[Path], Any] | None = None  # from the assets, renders the image at a state
+    camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
     network: Callable[[Path, Any], Any] | None = None  # from the assets and the planner's model, a perception
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
@@ -59,7 +60,8 @@ class Scenario:
         else:
             run = f"{config.index}" if config.variant == "ours" else f"{config.variant}_{config.index}"
             plan, rollouts = f"{self.plan_name}_{run}", f"rollout_{run}"
-        chosen = ((config.controller, "sls"), (config.simulator, self.simulator), (config.perception, self.perception))
+        chosen = ((config.controller, "sls"), (config.simulator, self.simulator), (config.perception, self.perception),
+                  (config.disturbance, None))
         parts = [name for name, default in chosen if name is not None and name != default]
         if config.true_model:
             parts.append("true-" + short_hash(config.true_model))
@@ -106,6 +108,31 @@ def sample_worst_cases_first(m, N: int, rng: np.random.RandomState, rollout: int
     else:
         process = np.column_stack([unit(rng.random(m.nx) - 0.5) for _ in range(N)])
     return Disturbance(process, np.zeros((m.ny, N)))
+
+
+def sample_uniform(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
+    """Random directions at every step, for the state and the sensor; the planned initial state."""
+    process, sensor = rng.random((m.nx, N)) - 0.5, rng.random((m.ny, N)) - 0.5
+    return Disturbance(process / np.linalg.norm(process, axis=0, keepdims=True),
+                       sensor / np.linalg.norm(sensor, axis=0, keepdims=True))
+
+
+def sample_one_state_down(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
+    """Rollout k pushes state k down for the whole horizon; random directions for the sensor."""
+    process = np.zeros((m.nx, N))
+    if rollout < m.nx:
+        process[rollout] = -1.0
+    sensor = np.column_stack([unit(rng.random(m.ny) - 0.5) for _ in range(N)])
+    return Disturbance(process, sensor)
+
+
+# disturbance models of the rollouts, by name; each scenario has its own default
+DISTURBANCES: dict[str, Sampler] = {
+    "light-dark": sample_light_dark,
+    "worst-cases-first": sample_worst_cases_first,
+    "uniform": sample_uniform,
+    "one-state-down": sample_one_state_down,
+}
 
 
 PARKING_GOALS = {  # goal, then smallest and largest final position
@@ -252,6 +279,48 @@ def quadrotor(index: int = 0) -> Scenario:
                     network=quadrotor_network)
 
 
+def parking_lot_sdp(index: int = 0) -> Scenario:
+    """The parking lot as in the MOSEK benchmark: an earlier set-up, with other constraints, weights and goal."""
+    from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+
+    if index:
+        raise IndexError("the benchmark has one task only")
+    m = Unicycle_OF()
+    m.dt = 0.15
+    # x, y, heading, speed, then turning rate and acceleration
+    m.g = np.concatenate(([0.5, 2., 2 * np.pi, 2.], [np.pi, 4.], [3.5, 2., 2 * np.pi, 1.], [np.pi, 4.]))
+    m.gf = np.array([0.25, 0.25, 2 * np.pi, 1., 0.25, 0.25, 2 * np.pi, 1.])
+    obstacles = ((np.array([-3.55, 0.7]), 0.4), (np.array([-0.55, 1.25]), 0.35), (np.array([-1.2, -1.2]), 0.4))
+    return Scenario(model=m, N=30, Q=np.diag([1., 1., 0., 0.]), R=0.5 * np.eye(m.nu), Qf=np.diag([10., 10., 0., 10.]),
+                    regularization=(1e5, 1e5, 1e5), x0=np.array([-2.1, -1.75, 0., 0.]), xG=np.array([0.5, 0.5, 0., 0.]),
+                    obstacles=obstacles, solver={"tube": "mosek", "parallel": False}, needs_convergence=False,
+                    plan_name="unicycle_of_perception_SDP",
+                    default_names=("unicycle_of_perception_SDP", "rollout_SDP"))
+
+
+def turtlebot(index: int = 0) -> Scenario:
+    """The hardware experiment, whose plan ran on the TurtleBot (variant CE). Rollouts on the robot: see the ROS 2
+    repository. OSQP as when the plan was made: qpOASES gives another plan."""
+    from vision_sls.dyn.turtlebot_of import Turtlebot_OF
+
+    if index:
+        raise IndexError("the hardware experiment has one task only")
+    m = Turtlebot_OF()
+    m.dt = 0.2
+    robot_radius = 0.2
+    obstacles = ((np.array([0.745, 0.656]), 0.432 + robot_radius), (np.array([2.66, 0.72]), 0.254 + robot_radius))
+    return Scenario(model=m, N=60, Q=np.diag([1., 1., 0., 0.1, 0.1]), R=0.2 * np.eye(m.nu),
+                    Qf=np.diag([10., 10., 1., 1., 1.]), regularization=(5e6, 5e6, 5e6), x0=np.zeros(5),
+                    xG=np.array([3., 1.5, 0., 0., 0.]), obstacles=obstacles, solver={"qp_solver": "osqp"},
+                    plan_name="turtlebot")
+
+
+def g1_camera(assets: Path | None) -> Any:
+    from vision_sls.simulation.pybullet_scenes import G1Camera
+
+    return G1Camera()
+
+
 def humanoid(index: int = 0) -> Scenario:
     """Needs the files of expe/humanoid/data in ./data. Takes hours."""
     from vision_sls.dyn.G1.G1_of import G1OF
@@ -270,7 +339,8 @@ def humanoid(index: int = 0) -> Scenario:
     options = {"certainty_equivalent": True, "qp_solver": "osqp", "max_iterations": 20, "initialization_file": str(start)}
     return Scenario(model=m, N=initial.shape[1] - 1, Q=Q, R=1e-5 * np.eye(m.nu), Qf=Qf, regularization=(1e5, 1e5, 1e5),
                     x0=initial[:, 0], xG=np.load("data/reference_traj_G1_extracted.npz")["traj"], solver=options,
-                    needs_convergence=False, plot=False, plan_name="G1", default_names=("G1_robust", "G1_rollout"))
+                    needs_convergence=False, plot=False, plan_name="G1", default_names=("G1_robust", "G1_rollout"),
+                    position_dims=7, sample=sample_one_state_down, camera=g1_camera, rollouts_start_at_plan=True)
 
 
 SCENARIOS: dict[str, Callable[[int], Scenario]] = {
@@ -278,6 +348,8 @@ SCENARIOS: dict[str, Callable[[int], Scenario]] = {
     "parking-lot": parking_lot,
     "quadrotor": quadrotor,
     "humanoid": humanoid,
+    "turtlebot": turtlebot,
+    "parking-lot-sdp": parking_lot_sdp,
 }
 
 

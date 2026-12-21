@@ -15,14 +15,14 @@ from vision_sls.evaluation import Evaluator
 from vision_sls.experiments import components
 from vision_sls.experiments.config import VARIANTS, ExperimentConfig
 from vision_sls.experiments.record import file_hash, write_record
-from vision_sls.experiments.scenarios import SCENARIOS, make_scenario
+from vision_sls.experiments.scenarios import DISTURBANCES, SCENARIOS, make_scenario
 from vision_sls.interfaces import Plan
 from vision_sls.simulation import true_model
 
 PLAN_ENTRIES = {"nominal_traj": "primal_x", "nominal_input": "primal_u", "initial_traj": "initial_x",
                 "initial_backoff_x": "initial_backoff_x", "Phi_xx": "Phi_xx_mat", "Phi_ux": "Phi_ux_mat",
                 "Phi_xy": "Phi_xy_mat", "Phi_uy": "Phi_uy_mat", "backoff": "backoff", "backoff_x": "backoff_x",
-                "backoff_f": "backoff_f"}
+                "backoff_f": "backoff_f", "initial_input": "initial_u"}
 
 
 class PlanningError(RuntimeError):
@@ -64,37 +64,49 @@ def plan(config: ExperimentConfig, output: Path = Path("."), name: str | None = 
 
 
 def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str | None = None,
-                  plan_name: str | None = None, frames: bool = True) -> dict[str, float]:
+                  plan_name: str | None = None, frames: bool = True, video: bool = False) -> dict[str, float]:
     """Simulate the stored plan with the controller, simulator and perception of the configuration.
 
     Writes data/<name>.npz and its record, and the images of the first rollout, if any, to video_frames*.
     :param name, plan_name: of the files, by default those of the scenario
+    :param video: render the images of the first rollout with the scenario's camera, where the simulator has none
     """
     scenario = make_scenario(config)
-    if scenario.sample is None:
-        raise ValueError(f"{config.scenario} has no disturbances for rollouts")
+    sample = components.disturbance(scenario, config)
     default_plan, default_name = scenario.file_names(config)
     plan_path, path = output / "data" / f"{plan_name or default_plan}.npz", output / "data" / f"{name or default_name}.npz"
     stored = Plan.load(plan_path)
     names = components.resolve(scenario, config)
     controller, simulator, perception = components.build(scenario, config)
     frame_dir = output / ("video_frames" if config.variant == "ours" else "video_frames_" + config.variant)
+    renderer = None
+    if video and names["simulator"] != "pybullet":
+        try:
+            renderer = components.camera(scenario)
+        except BaseException:
+            simulator.close()
+            raise
 
     def observe(rollout: int, t: int, observation: Any) -> None:
         if t == 0:
             print(f"rollout {rollout}", flush=True)
-        if frames and rollout == 0 and np.ndim(observation) == 3:  # an image, used by the baseline plot
+        if not frames or rollout != 0:
+            return
+        image = renderer(observation) if renderer is not None else observation
+        if np.ndim(image) == 3:  # an image, used by the baseline plot
             from matplotlib import pyplot as plt
 
             frame_dir.mkdir(parents=True, exist_ok=True)
-            plt.imsave(frame_dir / f"frame_{t:03d}.png", observation)
+            plt.imsave(frame_dir / f"frame_{t:03d}.png", image)
 
-    evaluator = Evaluator(scenario.model, scenario.sample, scenario.obstacles, scenario.position_dims)
+    evaluator = Evaluator(scenario.model, sample, scenario.obstacles, scenario.position_dims)
     try:
-        result = evaluator.run(stored, scenario.x0, simulator, controller, perception, config.rollouts, config.seed,
-                               observe)
+        x0 = stored.nominal_x[:, 0] if scenario.rollouts_start_at_plan else scenario.x0
+        result = evaluator.run(stored, x0, simulator, controller, perception, config.rollouts, config.seed, observe)
     finally:
         simulator.close()
+        if renderer is not None:
+            renderer.close()
     statistics: dict[str, Any] = getattr(perception, "statistics", dict)()
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, **result, **statistics)
@@ -131,6 +143,8 @@ def parser_for(scenario: str | None = None) -> argparse.ArgumentParser:
     rollouts.add_argument("--controller", choices=components.CONTROLLERS)
     rollouts.add_argument("--simulator", choices=components.SIMULATORS)
     rollouts.add_argument("--perception", choices=components.PERCEPTIONS)
+    rollouts.add_argument("--disturbance", choices=DISTURBANCES)
+    rollouts.add_argument("--video", action="store_true", help="images of the first rollout through the scene's camera")
     rollouts.add_argument("--true", dest="true_model", type=option, action="append", default=[], metavar="NAME=VALUE",
                           help="coefficient of the simulated robot, unlike the planner's model; NAME*=FACTOR scales it")
     parser.add_argument("--config", type=Path, help="start from this configuration, or repeat the run of this record")
@@ -140,13 +154,14 @@ def parser_for(scenario: str | None = None) -> argparse.ArgumentParser:
 
 
 def parse(argv: Sequence[str] | None = None, scenario: str | None = None,
-          parser: argparse.ArgumentParser | None = None) -> tuple[ExperimentConfig, Path]:
-    """Read the command line. The scripts in expe fix the scenario."""
+          parser: argparse.ArgumentParser | None = None, defaults: dict[str, Any] | None = None
+          ) -> tuple[ExperimentConfig, Path]:
+    """Read the command line. The scripts in expe fix the scenario, and may change the defaults of its configuration."""
     parser = parser or parser_for(scenario)
     args = parser.parse_args(argv)
 
     name = scenario or args.scenario
-    fields = ("variant", "rollouts", "index", "seed", "controller", "simulator", "perception")
+    fields = ("variant", "rollouts", "index", "seed", "controller", "simulator", "perception", "disturbance")
     changes = {key: value for key in fields if (value := getattr(args, key)) is not None}
     try:
         if args.config:
@@ -154,7 +169,7 @@ def parse(argv: Sequence[str] | None = None, scenario: str | None = None,
             if name and config.scenario != name:
                 parser.error(f"{args.config} is for {config.scenario}, not {name}")
         elif name:
-            config = ExperimentConfig(name)
+            config = ExperimentConfig(name, **(defaults or {}))
         else:
             parser.error("give a scenario or --config")
         config = replace(config, **changes, solver={**config.solver, **dict(args.solver)},
@@ -169,20 +184,26 @@ def parse(argv: Sequence[str] | None = None, scenario: str | None = None,
     return config, args.output
 
 
-def main(argv: Sequence[str] | None = None, scenario: str | None = None, simulate_only: bool = False) -> int:
+def main(argv: Sequence[str] | None = None, scenario: str | None = None, simulate_only: bool = False,
+         defaults: dict[str, Any] | None = None, names: tuple[str, str] | None = None, video: bool = False) -> int:
     """Plan, then simulate if the experiment does so after planning.
 
     :param simulate_only: simulate the stored plan instead
+    :param defaults: of the configuration, for the scripts in expe; the command line overrides them
+    :param names: of the plan and rollout files, instead of those of the scenario
+    :param video: images of the first rollout through the scene's camera
     """
     parser = parser_for(scenario)
-    config, output = parse(argv, scenario, parser)
-    simulate_only = simulate_only or parser.parse_args(argv).simulate_only
+    config, output = parse(argv, scenario, parser, defaults)
+    args = parser.parse_args(argv)
+    simulate_only = simulate_only or args.simulate_only
+    plan_name, rollout_name = names or (None, None)
     if not simulate_only:
         try:
-            plan(config, output)
+            plan(config, output, name=plan_name)
         except PlanningError as error:
             print(error, file=sys.stderr)
             return 1
     if (simulate_only or make_scenario(config).simulate_after_planning) and config.rollouts:
-        save_rollouts(config, output=output)
+        save_rollouts(config, output=output, name=rollout_name, plan_name=plan_name, video=video or args.video)
     return 0

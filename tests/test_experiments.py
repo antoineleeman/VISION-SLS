@@ -20,7 +20,7 @@ def test_record_describes_the_run(run):
     record = json.loads((run / "data/light-dark.json").read_text())
     assert record["config"] == {"scenario": "light-dark", "variant": "ours", "index": 0, "seed": 7, "rollouts": 20,
                                 "solver": {"tolerance": 0.002}, "controller": "sls", "simulator": None,
-                                "perception": None, "true_model": {}}
+                                "perception": None, "disturbance": None, "true_model": {}}
     assert record["status"] == "converged"
     assert record["solver"]["tolerance"] == 0.002
     assert {"casadi", "numpy"} <= set(record["packages"])

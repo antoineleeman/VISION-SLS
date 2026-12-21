@@ -35,9 +35,19 @@ To add a simulator, perception or controller, write a class that follows its int
 
 The old import paths (`from solver.SCP_OF_SLS import ...`) still work, with a deprecation warning. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
 
-The expe directory contains code for running experiments. 
-   - main_*.py runs our robust MPC algorithm and saves the plan to a .npz file
-   - run_*.py runs the plan in a simulated environment
+The expe directory has one short script per experiment, each a front for `python -m vision_sls.experiments <scenario>`:
+
+| Folder | Scenario | Plan | Rollouts |
+| --- | --- | --- | --- |
+| `light-dark` | `light-dark` | `main_light_dark.py` (also simulates) | |
+| `parking_lot` | `parking-lot` | `main_parking_lot.py` | `run_parking_lot_dino.py` (PyBullet and DINOv2) |
+| `quad_perception` | `quadrotor` | `main_quad10d_perception.py` | `run_quad_dino.py` (PyBullet and DINOv2) |
+| `humanoid` | `humanoid` | `main_G1_of.py` | `run_G1.py` (model measurements, PyBullet video) |
+| `hardware` | `turtlebot` | `turtlebot_plan.py` (variant CE, as on the robot) | on the robot, see the ROS 2 repository |
+| `light-dark` | `light-dark` with `tube=mosek` | `run_benchmark_SDP.py` (also simulates) | |
+| `parking_lot` | `parking-lot-sdp` | `run_benchmark_SDP.py` | |
+
+The training of the perception networks and noise bounds (`train_*.py`) and the figures (`plot*.py`) are scripts of their own.
 
 ## Running the Experiments
 
@@ -58,6 +68,8 @@ The planner scripts and the parking lot and quadrotor rollout scripts take the s
 The rollouts can use other components and another robot than the planner's model:
    - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
    - `--controller open-loop` applies the nominal inputs only
+   - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
+   - `--video` renders the first rollout through the scene's camera when the simulator doesn't
    - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark
 
 Such rollouts have the components in their file name, so they don't replace those of the paper.

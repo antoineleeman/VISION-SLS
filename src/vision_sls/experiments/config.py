@@ -24,6 +24,7 @@ class ExperimentConfig:
     controller: str = "sls"
     simulator: str | None = None
     perception: str | None = None
+    disturbance: str | None = None  # name in scenarios.DISTURBANCES
     # coefficients of the simulated robot that differ from the planner's model: "name": value or "name*": factor
     true_model: dict[str, Any] = field(default_factory=dict)
 
@@ -49,4 +50,4 @@ class ExperimentConfig:
     def rollout_key(self) -> dict[str, Any]:
         """What the rollouts depend on, besides the plan and the number of rollouts."""
         return {"seed": self.seed, "controller": self.controller, "simulator": self.simulator,
-                "perception": self.perception, "true_model": self.true_model}
+                "perception": self.perception, "disturbance": self.disturbance, "true_model": self.true_model}
