@@ -7,10 +7,14 @@ import numpy as np
 
 
 class Linearizer:
-    """Jacobians of x+ = ddyn(x, u, w) and y = measurement(x, v) at zero noise."""
+    """Jacobians of x+ = ddyn(x, u, w) and y = measurement(x, v) at zero noise.
 
-    def __init__(self, m: Any):
-        self.m = m
+    :param delayed_process_noise: E_j, the noise that enters x_j, comes from the step before, as x_j does: from x_{j-1}
+        and u_{j-1}. Otherwise from x_j and u_j, as in the paper.
+    """
+
+    def __init__(self, m: Any, *, delayed_process_noise: bool = True):
+        self.m, self.delayed_process_noise = m, delayed_process_noise
         x, u, w, v, xp = (ca.MX.sym(name, n) for name, n in
                           (("x", m.nx), ("u", m.nu), ("w", m.nw), ("v", m.nv), ("xp", m.nx)))
         ddyn, meas = m.ddyn(x, u, w, m.dt), m.measurement(x, v)
@@ -30,7 +34,8 @@ class Linearizer:
         """Lists of matrices along the states x [nx, N + 1] and inputs u [nu, N]."""
         m, N = self.m, u.shape[1]
         u_end = np.column_stack([u, np.zeros(m.nu)])  # no input at the last step
-        E = [np.array(self.E_fun(x[:, k], u_end[:, k])) for k in range(N + 1)]
+        E_steps = [max(k - 1, 0) if self.delayed_process_noise else k for k in range(N + 1)]
+        E = [np.array(self.E_fun(x[:, k], u_end[:, k])) for k in E_steps]
         F = [np.array(self.F_fun(x[:, max(k - 1, 0)])) for k in range(N + 1)]
         E[0], F[0] = getattr(m, "E_init", E[0]), getattr(m, "F_init", F[0])
         return {

@@ -6,11 +6,14 @@ import pytest
 from scipy.linalg import block_diag
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 from vision_sls.solver.config import SolverConfig
+from vision_sls.solver.linearization import Linearizer
 from vision_sls.solver.parallel_riccati import warmup
 from vision_sls.solver.results import Status
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
-from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, tube_cost
+from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, SystemResponse, TubeWeights, tube_cost
+from vision_sls.solver.tube_cost import TubeCostModel
 
 MOSEK_LICENCES = [Path(os.environ.get("MOSEKLM_LICENSE_FILE", "")), Path.home() / "mosek" / "mosek.lic"]
 
@@ -177,6 +180,44 @@ def test_tube_cost_model_matches_finite_differences():
         slope = (cost(x + h * dx, u + h * du) - cost(x - h * dx, u - h * du)) / (2 * h)
         assert float(direction @ np.array(gradient).ravel()) == pytest.approx(slope, rel=1e-5, abs=1e-5)
     assert np.linalg.eigvalsh(np.array(hessian)).min() > 0  # the QP solvers need a convex cost
+
+
+def test_process_noise_is_that_of_the_step_before():
+    """E_j is how w moves x_j. That of the car depends on its heading and speed when the step starts."""
+    m, N, h, rng = Unicycle_OF(), 4, 1e-6, np.random.default_rng(0)
+    x, u = rng.standard_normal((m.nx, N + 1)), rng.standard_normal((m.nu, N))
+    E = Linearizer(m).along(x, u)["E_list"]
+    for j in range(1, N + 1):
+        step = [np.ravel(m.ddyn(x[:, j - 1], u[:, j - 1], sign * h * w)) for w in np.eye(m.nw) for sign in (1, -1)]
+        np.testing.assert_allclose(E[j], (np.array(step[::2]) - np.array(step[1::2])).T / (2 * h), atol=1e-8)
+    assert np.abs(E[1] - Linearizer(m, delayed_process_noise=False).along(x, u)["E_list"][1]).max() > 1e-4  # the paper
+
+
+@pytest.mark.parametrize("delayed", [True, False])
+def test_gradient_of_the_tube_cost_uses_the_noise_of_the_tube(delayed):
+    """For the car, whose process and sensor noise both depend on the plan."""
+    m, N, rng = Unicycle_OF(), 4, np.random.default_rng(0)
+    linearizer = Linearizer(m, delayed_process_noise=delayed)
+    weights = TubeWeights(np.eye(m.nx), np.eye(m.nu), np.eye(m.nx))
+    causal = np.tri(N + 1)[:, :, None, None]
+    response = SystemResponse(*(causal * rng.standard_normal((N + 1, N + 1, *shape)) for shape in
+                                ((m.nx, m.nx), (m.nu, m.nx), (m.nx, m.ny), (m.nu, m.ny))))
+    response.ux[N], response.uy[N] = 0, 0  # no input after the last step
+    model = TubeCostModel(m, N, weights, linearizer.E_fun, linearizer.F_fun, delayed_process_noise=delayed)
+    x, u, h = 0.3 * rng.standard_normal((m.nx, N + 1)), rng.standard_normal((m.nu, N)), 1e-5
+
+    def cost(x, u):
+        lists = linearizer.along(x, u)
+        return tube_cost(LinearSystem.stack(*(lists[f"{name}_list"] for name in "ABCEF"), m.G, m.Gf), weights, response)
+
+    def stacked(x, u):
+        return np.concatenate([np.vstack([x[:, :N], u]).ravel(order="F"), x[:, N], np.zeros(m.ni_f)])
+
+    gradient = np.array(model.quadratize(stacked(x, u), response)[0]).ravel()
+    for _ in range(5):
+        dx, du = rng.standard_normal(x.shape), rng.standard_normal(u.shape)
+        slope = (cost(x + h * dx, u + h * du) - cost(x - h * dx, u - h * du)) / (2 * h)
+        assert stacked(dx, du) @ gradient == pytest.approx(slope, rel=1e-6)
 
 
 @pytest.mark.parametrize("qp_solver", ["qpoases", "osqp"])

@@ -18,6 +18,7 @@ The solver changed after the paper. `expe/configs` has both settings for each ex
 
 | Setting | `paper/*.yaml` | `revised/*.yaml`, the default |
 | --- | --- | --- |
+| `delayed_process_noise`: process noise of a step, in the tube and its cost | at the state that it leads to | at the state that it comes from |
 | `delayed_noise`: sensor noise in the gradient of the tube cost | at the same step | one step before, as in the tube itself |
 | `convex_tube_cost`: Hessian of the tube cost | as it is | without its negative curvature |
 | `qp_solver` | OSQP | qpOASES, exact |
