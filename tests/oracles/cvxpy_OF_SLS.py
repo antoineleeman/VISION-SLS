@@ -22,8 +22,9 @@ class cvxpy_OF_SLS(OCP_OF):
         :param Qf: numpy array: The final state cost matrix.
         """
         self.solver_name = 'CLARABEL'  # open source, so that CI can run it
-        # a reference: solved far more accurately than the tolerances of the tests
-        self.solver_options = {'tol_gap_abs': 1e-10, 'tol_gap_rel': 1e-10, 'tol_feas': 1e-10, 'max_iter': 500}
+        # a reference: solved far more accurately than the tolerances of the tests, the next one only if one fails
+        self.attempts = [(self.solver_name, {'tol_gap_abs': tol, 'tol_gap_rel': tol, 'tol_feas': tol, 'max_iter': 500})
+                         for tol in (1e-10, 1e-9)] + [(cp.SCS, {'eps': 1e-9, 'max_iters': 100000})]
         self.problem = None
         self.x0 = None
         self.Phi_xx = None
@@ -201,18 +202,16 @@ class cvxpy_OF_SLS(OCP_OF):
         """
 
         self.x0.value = x0
-        try:
+        for solver, options in self.attempts:  # which one succeeds can depend on the computer
             try:
-                self.problem.solve(solver=self.solver_name, **self.solver_options)
-            except cp.error.SolverError:  # Clarabel fails on badly scaled problems, which SCS solves
-                self.problem.solve(solver=cp.SCS, eps=1e-9, max_iters=100000)
-        except cp.error.SolverError as e:
-            self.solution['success'] = False
-            # print the error message
-            print("SolverError: ", str(e))
-            print("Problem status before error:", self.problem.status)
-            return self.solution
-        if self.problem.status != cp.OPTIMAL:
+                self.problem.solve(solver=solver, **options)
+            except cp.error.SolverError as e:
+                print(f"{solver} failed: {e}")
+                continue
+            if self.problem.status == cp.OPTIMAL:
+                break
+            print(f"{solver} stopped with status {self.problem.status}")
+        else:
             self.solution['success'] = False
             return self.solution
 
