@@ -63,7 +63,11 @@ class Evaluator:
 
     def simulate(self, N: int, policy: Policy, starts: list[np.ndarray], disturbances: list[Disturbance],
                  simulator: Simulator, perception: Perception, observer: Observer | None = None) -> np.ndarray:
-        """N steps of all environments together, one per start. Each step computes only what the policy observes."""
+        """N steps of all environments together, one per start. Each step computes only what the policy observes.
+
+        A robot whose state is no longer finite has failed its rollout: it is not measured any more, so that the others
+        go on.
+        """
         count, nx, nu = len(starts), self.model.nx, self.model.nu
         observes = policy.information.observes
         states = np.zeros((count, nx, N + 1))
@@ -73,13 +77,19 @@ class Evaluator:
         for t in range(N):
             observations: Observations = {}
             if observes & {"measurement", "image"}:
-                seen = [simulator.observe(states[env, :, measured_step(t)]) for env in range(count)]
+                measured = states[:, :, measured_step(t)]
+                failed = ~np.isfinite(measured).all(axis=1)
+                seen = [simulator.observe(np.zeros(nx) if failed[env] else measured[env]) for env in range(count)]
                 if observer is not None:
                     for env, observation in enumerate(seen):
                         observer(env, t, observation)
                 if "measurement" in observes:
-                    observations["measurement"] = np.stack(
-                        [np.ravel(perception.measure(seen[env], disturbances[env].sensor[:, t])) for env in range(count)])
+                    values = [np.ravel(perception.measure(seen[env], disturbances[env].sensor[:, t])) for env in range(count)]
+                    for env, value in enumerate(values):
+                        if value.shape != (self.model.ny,):
+                            raise ValueError(f"the perception returned {value.size} values for environment {env} at step {t}, "
+                                             f"expected {self.model.ny}")
+                    observations["measurement"] = np.stack(values)
                 if "image" in observes:
                     if np.ndim(seen[0]) != 3:
                         raise ValueError("the policy observes images, but the simulator renders none")

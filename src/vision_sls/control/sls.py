@@ -12,7 +12,10 @@ def measured_step(t: int) -> int:
 
 
 class SLSPolicy:
-    """u_t = nominal u_t + K_t (measurements so far - their nominal values), with K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy."""
+    """u_t = nominal u_t + K_t (measurements so far - their nominal values), with K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy.
+
+    Every later input depends on each measurement, so a missing or invalid one raises an error instead of an input.
+    """
 
     information = Information(observes=frozenset({"measurement"}), knows=frozenset({"plan", "model"}))
 
@@ -30,12 +33,18 @@ class SLSPolicy:
         self.t[env_ids] = 0
 
     def act(self, observations: Observations) -> np.ndarray:
-        measurements = observations["measurement"]
         nu, ny = self.plan.nominal_u.shape[0], self.C.shape[0]
+        measurements = np.asarray(observations["measurement"], dtype=float)
+        if measurements.shape != (len(self.t), ny):
+            raise ValueError(f"the measurements must have shape {(len(self.t), ny)}, got {measurements.shape}")
+        invalid = np.flatnonzero(~np.isfinite(measurements).all(axis=1))
+        if invalid.size:
+            env = invalid[0]
+            raise ValueError(f"the measurement of environment {env} at step {self.t[env]} is not finite: {measurements[env]}")
         inputs = np.zeros((len(self.t), nu))
         for env, t in enumerate(self.t):  # environments may be at different steps after a partial reset
             history = self.innovation[env]
-            history[:, t] = np.ravel(measurements[env]) - self.expected[:, t]
+            history[:, t] = measurements[env] - self.expected[:, t]
             feedback = self.gain[t * nu : (t + 1) * nu, : (t + 1) * ny] @ history[:, : t + 1].ravel(order="F")
             inputs[env] = self.plan.nominal_u[:, t] + feedback
         self.t += 1
