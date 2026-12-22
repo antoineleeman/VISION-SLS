@@ -1,5 +1,8 @@
 """Run each planner script and compare its plan with a stored one.
 
+Each plan must also be good by itself: a new stored plan cannot hide a worse solver. If a plan differs, the message says
+whether it is worse, or another one that is as good.
+
 After an intended change of the results: pytest -m regression --update-golden
 """
 
@@ -12,27 +15,60 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from vision_sls.experiments import ExperimentConfig
+from vision_sls.experiments.scenarios import make_scenario
+
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).parent / "golden"
 KEYS = ("nominal_traj", "nominal_input", "backoff", "backoff_f")
 ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package versions by 1e-14
 
 # the hardware plan as the original code made it, with the OSQP of CasADi 3.7
-CASES = [("light-dark/main_light_dark.py", "", "light-dark"), ("hardware/turtlebot_plan.py", "", "turtlebot_CE_0")]
+CASES = [("light-dark", "light-dark/main_light_dark.py", "", "light-dark"),
+         ("turtlebot", "hardware/turtlebot_plan.py", "", "turtlebot_CE_0")]
 OLD_OSQP = tuple(int(part) for part in version("casadi").split(".")[:2]) < (3, 8)
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
+    start = 1 if variant == "nonrobust" else 0  # of the car: no non-robust plan from start 0, see docs/reproduce.md
     CASES += [
-        # the solver finds no non-robust plan of the car from start 0, see docs/reproduce.md
-        ("parking_lot/main_parking_lot.py", *((variant, f"unicycle_of_perception_{tag}0") if variant != "nonrobust" else
-                                              ("nonrobust --index 1", "unicycle_of_perception_nonrobust_1"))),
-        ("quad_perception/main_quad10d_perception.py", variant, f"quad10d_perception_{tag}0"),
+        ("parking-lot", "parking_lot/main_parking_lot.py", f"{variant} --index {start}", f"unicycle_of_perception_{tag}{start}"),
+        ("quadrotor", "quad_perception/main_quad10d_perception.py", variant, f"quad10d_perception_{tag}0"),
     ]
 
 
+LIMITS = {"dynamics error": 1e-5, "start error": 1e-5, "constraint violation": 1e-3, "collision": 1e-3}
+
+
+def quality(scenario, plan):
+    """The largest errors of a plan, with the tube taken off the constraints and the obstacles, and its nominal cost."""
+    m, xG = scenario.model, np.zeros(scenario.model.nx) if scenario.xG is None else scenario.xG
+    x, u, backoff, backoff_f = (np.asarray(plan[key]).squeeze() for key in KEYS)
+    N, e = u.shape[1], x - xG[:, None]
+    steps = np.column_stack([np.ravel(m.ddyn(x[:, k], u[:, k])) for k in range(N)])
+    path = np.asarray(m.G) @ np.vstack([x[:, :-1], u]) + backoff.T - np.reshape(m.g, (-1, 1))
+    end = np.asarray(m.Gf) @ x[:, -1] + backoff_f - np.ravel(m.gf)
+    tube = np.linalg.norm(np.vstack([backoff[1:, :2], backoff_f[:2]]), axis=1)
+    overlap = [np.max(radius + tube - np.linalg.norm(x[:2, 1:] - np.reshape(center, (2, 1)), axis=0))
+               for center, radius in scenario.obstacles]
+    return {"dynamics error": np.abs(steps - x[:, 1:]).max(), "start error": np.abs(x[:, 0] - scenario.x0).max(),
+            "constraint violation": max(path.max(), end.max(), 0.0), "collision": max([*overlap, 0.0]),
+            "cost": sum(np.sum(z * (weight @ z)) for z, weight in
+                        ((e[:, :-1], scenario.Q), (u, scenario.R), (e[:, -1], scenario.Qf)))}
+
+
+def assert_same_plan(plan, golden, scenario):
+    differences = {key: np.abs(np.squeeze(plan[key]) - np.squeeze(golden[key])).max() for key in KEYS}
+    if max(differences.values()) > ATOL:
+        new, old = quality(scenario, plan), quality(scenario, golden)
+        pytest.fail("\n".join([f"the plan differs from the stored one, by more than {ATOL}:",
+                               *(f"  {key}: {value:.2g}" for key, value in differences.items()),
+                               "quality, new and stored:",
+                               *(f"  {key}: {new[key]:.6g}, {old[key]:.6g}" for key in new)]))
+
+
 @pytest.mark.regression
-@pytest.mark.parametrize(("script", "variant", "name"), CASES, ids=[case[2] for case in CASES])
-def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
+@pytest.mark.parametrize(("scenario", "script", "variant", "name"), CASES, ids=[case[3] for case in CASES])
+def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_golden):
     if name.startswith("turtlebot") and not OLD_OSQP:
         pytest.skip("the hardware plan needs the OSQP of CasADi 3.7; that of 3.8 makes another plan")
     env = os.environ | {"MPLBACKEND": "Agg"}
@@ -41,11 +77,12 @@ def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
     assert run.returncode == 0, run.stderr[-2000:]
 
     plan = np.load(tmp_path / "data" / f"{name}.npz")
+    task = make_scenario(ExperimentConfig(scenario, index=1 if name.endswith("_1") else 0))
+    found = quality(task, plan)
+    assert all(found[key] <= limit for key, limit in LIMITS.items()), found
     if update_golden:
         np.savez_compressed(GOLDEN / f"{name}.npz", **{key: plan[key] for key in KEYS})
-    golden = np.load(GOLDEN / f"{name}.npz")
-    for key in KEYS:
-        np.testing.assert_allclose(plan[key], golden[key], atol=ATOL, rtol=0, err_msg=key)
+    assert_same_plan(plan, np.load(GOLDEN / f"{name}.npz"), task)
 
 
 # plans of the original code of the paper: not to be updated
@@ -62,5 +99,13 @@ def test_paper_settings_give_the_plan_of_the_original_code(scenario, variant, na
     run = subprocess.run(cmd, cwd=tmp_path, env=os.environ | {"MPLBACKEND": "Agg"}, capture_output=True, text=True, timeout=900)
     assert run.returncode == 0, run.stderr[-2000:]
     plan, golden = np.load(tmp_path / "data" / f"{name}.npz"), np.load(GOLDEN / "paper" / f"{scenario}_{variant}_0.npz")
-    for key in KEYS:
-        np.testing.assert_allclose(plan[key].squeeze(), golden[key], atol=ATOL, rtol=0, err_msg=key)
+    assert_same_plan(plan, golden, make_scenario(ExperimentConfig(scenario)))
+
+
+def test_a_different_plan_is_described():
+    golden, task = np.load(GOLDEN / "unicycle_of_perception_0.npz"), make_scenario(ExperimentConfig("parking-lot"))
+    plan = {key: golden[key].copy() for key in KEYS}
+    assert_same_plan(plan, golden, task)
+    plan["nominal_traj"][0, 5] += 0.01
+    with pytest.raises(pytest.fail.Exception, match=r"nominal_traj: 0\.01(?s:.*)dynamics error: 0\.01"):
+        assert_same_plan(plan, golden, task)

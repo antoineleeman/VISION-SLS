@@ -28,7 +28,7 @@ images = ["dotmap>=1.3", "params-proto>=2.13", "pillow>=10", "pybullet>=3.2.5", 
           "torchvision>=0.15", "tqdm>=4.66"]
 # MOSEK benchmarks, needs a licence
 sdp = ["mosek>=11"]
-dev = ["mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0", "types-PyYAML"]
+dev = ["hypothesis>=6.100", "mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0", "types-PyYAML"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -39,7 +39,8 @@ vision_sls = ["**/*.dylib", "**/*.npz", "**/*.pt", "**/*.so", "**/*.STL", "**/*.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers"
-markers = ["regression: solves a full experiment and compares the plan with a stored one"]
+markers = ["regression: solves a full experiment and compares the plan with a stored one",
+           "slow: takes minutes, only runs with --slow"]
 
 [tool.ruff]
 line-length = 120

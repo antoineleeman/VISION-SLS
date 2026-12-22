@@ -34,7 +34,7 @@ git clone https://github.com/trustworthyrobotics/VISION-SLS.git && cd VISION-SLS
 conda env create -f safe-perception-sls.yml && conda activate safe-perception-sls   # Linux
 conda env create -f environment-macos.yml && conda activate vision-sls             # macOS (Apple silicon)
 pip install -e ".[dev,images]"     # leave out images to run the planners only, without PyBullet and DINOv2
-pytest -m "not regression"         # a few minutes
+pytest -m "not regression"         # a minute
 ```
 
 ## Quick start
