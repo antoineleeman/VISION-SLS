@@ -1,6 +1,6 @@
 from typing import Any
 import numpy as np
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import casadi as ca
 import matplotlib.pyplot as plt
 
@@ -39,7 +39,7 @@ class Turtlebot(Model):
         
         self.nw = self.nx
 
-    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
+    def ode(self, X: Vector, u: Vector, w: Vector) -> Vector:
         x, y, theta, v_lin, v_ang = ca.vertsplit(X)
         xdot = v_lin * np.cos(theta)
         ydot = v_lin * np.sin(theta)

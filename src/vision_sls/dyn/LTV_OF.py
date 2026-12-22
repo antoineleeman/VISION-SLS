@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 
 from vision_sls.dyn.LTV import LTV
 import numpy as np
@@ -24,7 +24,7 @@ class LTV_OF(LTV):
         self.C_list = new_list_C
         self.F_list = new_list_F
 
-    def measurement(self, x: Any, k: int) -> Any:
+    def measurement(self, x: Vector, k: int) -> Vector:
         return self.C_list[k] @ x
 
     def assign_dimensions(self) -> None:

@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import numpy as np
 
 from vision_sls.dyn.LTI import LTI
@@ -13,7 +13,7 @@ class LTI_OF(LTI):
         self.F: Any = None  # measurement noise y = Cx + Fw
         super().__init__()
 
-    def measurement(self, x: Any) -> Any:
+    def measurement(self, x: Vector) -> Vector:
         return self.C @ x
 
     def assign_dimensions(self) -> None:

@@ -1,6 +1,5 @@
-from typing import Any
 import numpy as np
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import casadi as ca
 import os, sys
 
@@ -76,7 +75,7 @@ class G1(Model):
         self.ddyn_fun = ca.external("G1_ddyn", os.path.join(base_path, lib), 
                                     {"enable_forward": True, "enable_reverse": True})
 
-    def ddyn(self, x: Any, u: Any, w: Any = None, h: float | None = None) -> Any:
+    def ddyn(self, x: Vector, u: Vector, w: Vector | None = None, h: float | None = None) -> Vector:
         h = self.dt if h is None else h
         if not np.isclose(h, self.COMPILED_DT):
             raise ValueError(f"the G1 dynamics are compiled for steps of {self.COMPILED_DT} s, got {h}")

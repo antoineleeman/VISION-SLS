@@ -1,6 +1,6 @@
 from typing import Any
 import numpy as np
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import casadi as ca
 import matplotlib.pyplot as plt
 
@@ -47,7 +47,7 @@ class Quad10d(Model):
         self.kT = 1.  # thrust per input
         self.n0 = 50.  # angular acceleration per input
 
-    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
+    def ode(self, X: Vector, u: Vector, w: Vector) -> Vector:
         dx = self.dx
         dvx, dvy, dvz = self.dvx, self.dvy, self.dvz
         d1, d2, d3, d4 = self.d1, self.d2, self.d3, self.d4

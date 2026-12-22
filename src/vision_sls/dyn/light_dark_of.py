@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 from vision_sls.dyn.light_dark import LightDark
 import casadi as ca
 import numpy as np
@@ -17,7 +17,7 @@ class LightDark_OF(LightDark):
         self.C = np.eye(self.ny)
         self.F_init = 0.1 * np.eye(self.ny) # uncertainty on initial condition
     
-    def measurement(self, x: Any, v: Any) -> Any:
+    def measurement(self, x: Vector, v: Vector) -> Vector:
         return ca.vertcat(x[0]+0.02*(2-x[0])**2*v[0], x[1]+0.02*(2-x[0])**2*v[1])
 
     def plot_disturbance_map(self, ax: Any) -> Any:

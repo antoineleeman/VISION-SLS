@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import numpy as np
 
 
@@ -26,7 +26,7 @@ class LTV(Model):
         self.g_list = [np.zeros(self.ni) for _ in range(N)]
         self.g_list.append(np.zeros(self.ni_f))
 
-    def ddyn(self, x: Any, u: Any, k: int) -> Any:  # type: ignore[override]  # k: the step
+    def ddyn(self, x: Vector, u: Vector, k: int) -> Vector:  # type: ignore[override]  # k: the step
         return self.A_list[k] @ x + self.B_list[k] @ u
 
     def update_model(self, new_list_A: list, new_list_B: list, new_list_E: list, new_list_g: list) -> None:

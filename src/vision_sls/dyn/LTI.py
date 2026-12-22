@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import numpy as np
 # import control
 
@@ -10,10 +10,10 @@ class LTI(Model):
         super().__init__()
         self.A: Any = None
         self.B: Any = None
-        self.E = None
-        self.Kf = None
+        self.E: Any = None
+        self.Kf: np.ndarray | None = None
 
-    def ddyn(self, x: Any, u: Any, k: int) -> Any:  # type: ignore[override]  # k: the step, not used
+    def ddyn(self, x: Vector, u: Vector, k: int) -> Vector:  # type: ignore[override]  # k: the step, not used
         return self.A @ x + self.B @ u
 
     def assign_dimensions(self) -> None:

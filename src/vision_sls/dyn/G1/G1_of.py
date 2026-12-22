@@ -1,5 +1,4 @@
-from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 from vision_sls.dyn.G1.G1 import G1
 import casadi as ca
 import numpy as np
@@ -18,7 +17,7 @@ class G1OF(G1):
         # self.F = 1e-5 * np.eye(self.ny)
         self.F = 1e-3 * np.eye(self.ny) 
 
-    def measurement(self, x: Any, v: Any) -> Any:
+    def measurement(self, x: Vector, v: Vector) -> Vector:
         measurement = self.C @ x + self.F @ v
 
         return measurement
