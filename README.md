@@ -25,7 +25,7 @@ Success rate in closed loop, under random disturbances, against a certainty-equi
 | 10D quadrotor, through the camera | **100%** | 100% | 29.5% |
 | 59D humanoid | **100%** | 100% | 2% |
 
-On a TurtleBot 4 steering from its onboard camera, all 33 runs stayed inside the planned tube and avoided the furniture.
+On a TurtleBot 4 steering from its onboard camera, all 3 runs stayed inside the planned tube and avoided the furniture.
 
 ## Installation
 
