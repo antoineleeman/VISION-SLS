@@ -1,9 +1,10 @@
-"""Solver, controller, simulator and evaluator together, on the nonlinear models: the guarantee of the plan, and failures."""
+"""The closed loop: the tube on the linearised (LTV) system, where it is exact, the task on the nonlinear model, and failures
+of the sensor and the robot."""
 
 import numpy as np
 import pytest
 
-from vision_sls.control import SLSPolicy
+from vision_sls.control import SLSPolicy, measured_step
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.evaluation import Disturbance, Evaluator
 from vision_sls.experiments import ExperimentConfig
@@ -12,18 +13,7 @@ from vision_sls.interfaces import Plan
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator
 
-
-class RecordingPolicy(SLSPolicy):
-    """Keeps the inputs, [num_envs, nu, N]."""
-
-    def reset(self, env_ids):
-        super().reset(env_ids)
-        self.inputs = np.zeros((len(self.t), *self.plan.nominal_u.shape))
-
-    def act(self, observations):
-        t, inputs = self.t[0], super().act(observations)
-        self.inputs[:, :, t] = inputs
-        return inputs
+ROUNDING = 1e-9
 
 
 class ClosedLoop:
@@ -35,22 +25,46 @@ class ClosedLoop:
         solver = scenario.make_solver(ExperimentConfig(name, index=index))
         self.solution = solution = solver.solve(scenario.x0, scenario.xG, scenario.obstacles)
         assert solution.converged
-        self.response, self.E, self.F = (solver.current_iteration[key] for key in ("response", "E_list", "F_list"))
+        self.response = solver.current_iteration["response"]
+        self.A, self.B, self.C, self.E, self.F = (solver.current_iteration[f"{name}_list"] for name in "ABCEF")
         self.plan = Plan(solution.primal_x, solution.primal_u,
                          *(solution[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
         self.evaluator = Evaluator(self.m, None, scenario.obstacles, scenario.position_dims)
 
-    def run(self, noise):
+    def run_nonlinear(self, noise):
         """:param noise: per run, w [N + 1, nw] with the one of the initial state first, and v [N, nv]"""
-        policy = RecordingPolicy(self.plan, self.m.C, len(noise))
+        policy = SLSPolicy(self.plan, self.m.C, len(noise))
         starts = [self.scenario.x0 + self.E[0] @ w[0] for w, _ in noise]
         disturbances = [Disturbance(process=w[1:].T, sensor=v.T) for w, v in noise]
-        states = self.evaluator.simulate(self.plan.horizon, policy, starts, disturbances, ModelSimulator(self.m),
-                                         ModelSensor(self.m))
-        return states, policy.inputs
+        return self.evaluator.simulate(self.plan.horizon, policy, starts, disturbances, ModelSimulator(self.m),
+                                       ModelSensor(self.m))
+
+    def run_linear(self, noise):
+        """With the same controller, on the system that the tube was computed for, in deviations from the plan:
+        dx_{t+1} = A_t dx_t + B_t du_t + E_{t+1} w_{t+1}, and y_t = C_{t-1} dx_{t-1} + F_t v_t, or C_0 dx_0 at first.
+
+        :return: how far each run moves towards each constraint, [runs, N, ni], and at the end, [runs, ni_f]
+        """
+        N, x, u, count = self.plan.horizon, self.plan.nominal_x, self.plan.nominal_u, len(noise)
+        w, v = (np.stack(part) for part in zip(*noise, strict=True))
+        policy = SLSPolicy(self.plan, self.m.C, count)
+        policy.reset(np.arange(count))
+        dx, du = np.zeros((count, N + 1, self.m.nx)), np.zeros((count, N, self.m.nu))
+        dx[:, 0] = w[:, 0] @ self.E[0].T
+        for t in range(N):
+            seen = measured_step(t)
+            y = self.m.C @ x[:, seen] + dx[:, seen] @ self.C[seen].T + v[:, t] @ self.F[t].T
+            du[:, t] = policy.act({"measurement": y}) - u[:, t]
+            dx[:, t + 1] = dx[:, t] @ self.A[t].T + du[:, t] @ self.B[t].T + w[:, t + 1] @ self.E[t + 1].T
+        return np.concatenate([dx[:, :-1], du], axis=2) @ np.asarray(self.m.G).T, dx[:, -1] @ np.asarray(self.m.Gf).T
+
+    def random_noise(self, count):
+        """Of norm 1 at each step."""
+        rng, N = np.random.default_rng(0), self.plan.horizon
+        return [(unit(rng.normal(size=(N + 1, self.m.nw))), unit(rng.normal(size=(N, self.m.nv)))) for _ in range(count)]
 
     def worst_noise(self, k, constraint):
-        """Of norm 1 at each step: what moves the linearised closed loop furthest towards a constraint of step k."""
+        """Of norm 1 at each step: what moves the linear closed loop furthest towards a constraint of step k."""
         Phi, N, nx = self.response, self.plan.horizon, self.m.nx
         gx, gu = (np.asarray(self.m.Gf)[constraint], None) if k == N else np.split(np.asarray(self.m.G)[constraint], [nx])
         w, v = np.zeros((N + 1, self.m.nw)), np.zeros((N + 1, self.m.nv))
@@ -72,31 +86,27 @@ def loop(request):
     return ClosedLoop(*request.param)
 
 
-def test_random_noise_violates_no_constraint(loop):
-    rng, N, count = np.random.default_rng(0), loop.plan.horizon, 100
-    noise = [(unit(rng.normal(size=(N + 1, loop.m.nw))), unit(rng.normal(size=(N, loop.m.nv)))) for _ in range(count)]
-    states, _ = loop.run(noise)
-    assert loop.evaluator.metrics(states) == {"success_rate": 1.0, "violation_rate": 0.0}
+def test_no_noise_leaves_the_tube_of_the_linear_system(loop):
+    moved, moved_f = loop.run_linear(loop.random_noise(500))
+    assert np.max(moved - loop.solution["backoff"]) <= ROUNDING
+    assert np.max(moved_f - loop.solution["backoff_f"]) <= ROUNDING
 
 
-def test_worst_noise_reaches_the_edge_of_the_tube(loop):
-    """The tube is neither too small nor needlessly large. Not exactly 1: it comes from the linearised model, and the
-    noise of light-dark depends on where the robot is."""
-    N, m = loop.plan.horizon, loop.m
-    cases = [(k, i) for k in (N // 3, 2 * N // 3, N - 1) for i in range(m.ni)] + [(N, i) for i in range(m.ni_f)]
-    states, inputs = loop.run([loop.worst_noise(k, i) for k, i in cases])
-    assert loop.evaluator.metrics(states) == {"success_rate": 1.0, "violation_rate": 0.0}
-
-    ratios = []
+def test_the_worst_noise_reaches_the_edge_of_the_tube_of_the_linear_system(loop):
+    """The tube is not larger than needed: for every constraint and step, some noise reaches its edge."""
+    N, m, backoff, backoff_f = loop.plan.horizon, loop.m, loop.solution["backoff"], loop.solution["backoff_f"]
+    cases = [(k, i) for k in range(N) for i in range(m.ni)] + [(N, i) for i in range(m.ni_f)]
+    moved, moved_f = loop.run_linear([loop.worst_noise(k, i) for k, i in cases])
+    assert np.max(moved - backoff) <= ROUNDING and np.max(moved_f - backoff_f) <= ROUNDING
     for run, (k, i) in enumerate(cases):
-        deviation = states[run, :, k] - loop.plan.nominal_x[:, k]
-        if k == N:
-            moved, tube = np.asarray(m.Gf)[i] @ deviation, loop.solution["backoff_f"][i]
-        else:
-            deviation = np.concatenate([deviation, inputs[run, :, k] - loop.plan.nominal_u[:, k]])
-            moved, tube = np.asarray(m.G)[i] @ deviation, loop.solution["backoff"][k, i]
-        ratios.append(moved / tube)
-    np.testing.assert_allclose(ratios, 1.0, atol=0.1)
+        reached, edge = (moved_f[run, i], backoff_f[i]) if k == N else (moved[run, k, i], backoff[k, i])
+        assert reached == pytest.approx(edge, abs=ROUNDING), f"constraint {i} at step {k}"
+
+
+def test_the_nonlinear_robot_fulfils_the_task_under_noise(loop):
+    """Reaches the goal, without collision or violated constraint. The tube does not guarantee it: it is linear."""
+    states = loop.run_nonlinear(loop.random_noise(100))
+    assert loop.evaluator.metrics(states) == {"success_rate": 1.0, "violation_rate": 0.0}
 
 
 NO_FEEDBACK = {"nominal_x": np.zeros((2, 6)), "nominal_u": np.zeros((2, 5)), "Phi_xx": np.eye(12),
