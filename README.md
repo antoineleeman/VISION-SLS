@@ -39,11 +39,18 @@ pytest -m "not regression"         # a few minutes
 
 ## Quick start
 
+From the root of the repository:
+
 ```
-python -m vision_sls.experiments light-dark            # plan, then 50 rollouts, in seconds
-cd expe/parking_lot && python main_parking_lot.py && python run_parking_lot_dino.py 10   # the 4D car through the camera (opens a PyBullet window)
-python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml      # plan with a model error,
-python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml --simulate-only   # then simulate
+# Light-dark: plan, then 50 rollouts, in seconds
+python -m vision_sls.experiments light-dark
+
+# The 4D car, simulated with twice the process noise it was planned for: plan, then simulate
+python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml
+python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml --simulate-only
+
+# The 4D car through the camera and DINOv2 (opens a PyBullet window)
+(cd expe/parking_lot && python main_parking_lot.py && python run_parking_lot_dino.py ours 10)
 ```
 
 Each run writes its plan, its rollouts and a record of its configuration in `data/`.
