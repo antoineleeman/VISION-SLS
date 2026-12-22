@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -82,13 +83,23 @@ def test_every_task_is_well_formed(name):
         make_scenario(ExperimentConfig(name, index=15))
 
 
-EXPERIMENT_FILES = sorted((Path(__file__).parents[1] / "expe" / "configs").glob("*.yaml"))
+CONFIGS = Path(__file__).parents[1] / "expe" / "configs"
+EXPERIMENT_FILES = sorted(CONFIGS.rglob("*.yaml"))
 
 
-@pytest.mark.parametrize("path", EXPERIMENT_FILES, ids=[path.stem for path in EXPERIMENT_FILES])
+@pytest.mark.parametrize("path", EXPERIMENT_FILES, ids=[str(path.relative_to(CONFIGS)) for path in EXPERIMENT_FILES])
 def test_experiment_files_name_existing_components(path):
     config = ExperimentConfig.load(path)
     components.resolve(make_scenario(config), config)
+
+
+@pytest.mark.parametrize("name", ["light-dark", "parking-lot", "quadrotor"])
+def test_paper_and_revised_files_differ_in_the_solver_only(name):
+    paper, revised = (ExperimentConfig.load(CONFIGS / kind / f"{name}.yaml") for kind in ("paper", "revised"))
+    assert replace(paper, solver={}) == replace(revised, solver={})
+    assert set(paper.solver) == set(revised.solver)
+    default = ExperimentConfig(name)
+    assert make_scenario(revised).solver_config(revised) == make_scenario(default).solver_config(default)
 
 
 def test_experiment_file_sections_set_the_fields(tmp_path):

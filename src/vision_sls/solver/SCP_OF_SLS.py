@@ -40,7 +40,8 @@ class SCP_OF_SLS(OCP_OF):
         self.tube_cost_model = None
         if not self.config.certainty_equivalent:
             self.tube_cost_model = TubeCostModel(m, N, self.fast_SLS_solver.weights, self.linearizer.E_fun,
-                                                 self.linearizer.F_fun)
+                                                 self.linearizer.F_fun, delayed_noise=self.config.delayed_noise,
+                                                 convex=self.config.convex_tube_cost)
         self.reset()
 
     def reset(self):

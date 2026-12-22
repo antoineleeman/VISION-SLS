@@ -7,18 +7,23 @@ from vision_sls.solver.tube import SystemResponse, TubeWeights
 
 
 class TubeCostModel:
-    """Gradient and convexified Hessian of the tube cost with respect to the plan, for a fixed response."""
+    """Gradient and Hessian of the tube cost with respect to the plan, for a fixed response.
+
+    :param delayed_noise: noise j of the sensor comes from the state before, as in Linearizer.along, not from state j
+    :param convex: drop the negative curvature of the Hessian"""
 
     MIN_CURVATURE = 0.01
 
-    def __init__(self, m, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function):
+    def __init__(self, m, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function, *,
+                 delayed_noise: bool = True, convex: bool = True):
+        self.convex = convex
         nx, nu, times = m.nx, m.nu, range(N + 1)
         self.stages = [slice(k * (nx + nu), k * (nx + nu) + (nx + nu if k < N else nx)) for k in times]
         plan = ca.SX.sym("plan", nx * (N + 1) + nu * N + m.ni_f)
         x = [plan[k * (nx + nu):k * (nx + nu) + nx] for k in times]
         u = [plan[k * (nx + nu) + nx:(k + 1) * (nx + nu)] for k in range(N)] + [ca.DM.zeros(nu, 1)]
-        # as in Linearizer.along: noise j of the sensor comes from the state before
-        E, F = [E_fun(x[k], u[k]) for k in times], [F_fun(x[max(k - 1, 0)]) for k in times]
+        E = [E_fun(x[k], u[k]) for k in times]
+        F = [F_fun(x[max(k - 1, 0)] if delayed_noise else x[k]) for k in times]
 
         Phi_xx, Phi_ux, Phi_xy, Phi_uy = (
             [[ca.SX.sym(f"{name}_{k}_{j}", *shape) for j in times] for k in times]
@@ -48,7 +53,9 @@ class TubeCostModel:
     def quadratize(self, plan: np.ndarray, response: SystemResponse) -> tuple[ca.DM, ca.DM]:
         # each block column by column, as CasADi stores it
         blocks = [tensor.transpose(0, 1, 3, 2).ravel() for tensor in (response.xx, response.ux, response.xy, response.uy)]
-        return self.gradient_fun(plan, *blocks), ca.DM(self.convexify(np.array(self.hessian_fun(plan, *blocks))))
+        hessian = np.array(self.hessian_fun(plan, *blocks))
+        curved = self.convexify(hessian) if self.convex else hessian + self.MIN_CURVATURE * np.eye(len(hessian))
+        return self.gradient_fun(plan, *blocks), ca.DM(curved)
 
     def convexify(self, hessian: np.ndarray) -> np.ndarray:
         """Raise the curvature to MIN_CURVATURE: the QP solvers need a convex cost. The time steps are not coupled."""
