@@ -1,0 +1,60 @@
+# The code
+
+`solver.solve(...)` returns an `SCPSolution`, with entries such as `solution.primal_x` or `solution["primal_x"]`. `success` means that there is a plan; check `solution.converged` before you rely on it. If the solver stopped at `max_iterations`, the plan may not follow the nonlinear dynamics exactly.
+
+`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
+
+An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, and `ExperimentConfig.to_yaml()` writes any configuration in this form:
+
+```yaml
+scenario: parking-lot
+plan:
+  variant: ours
+  solver: {tolerance: 1.0e-4}
+rollouts:
+  count: 50
+  simulator: model
+  perception: model
+  true_model: {"E*": 2}
+```
+
+`python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml` plans it and `--simulate-only` then runs its rollouts (light-dark does both at once); options on the command line override the file, and a sweep takes it as the base of its grid.
+
+The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one job and meets the others through the interfaces of `interfaces.py`:
+
+| Part | Job | Knows nothing of |
+| --- | --- | --- |
+| `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
+| `dyn` | dynamics and measurement models | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `OpenLoopPolicy` | simulators, networks |
+| `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images | the solver |
+| `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), and the learned noise bounds | the solver |
+| `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
+| `experiments` | the problems of the paper (`scenarios.py`), the registry of components (`components.py`), the runner, sweeps and run records | |
+
+`perception_utils` (networks, datasets and training) and `util` (plots, checks and geometry) are not redesigned yet.
+
+To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts.
+
+A controller follows the `Policy` protocol: `reset(env_ids)` restarts some environments of the batch, `act(observations)` returns the inputs of all of them, `[num_envs, nu]`. It does not inherit from anything, so a PPO, diffusion or imitation policy from another library fits as it is; if it sets `device`, it gets torch tensors on that device. Its `information` declares what it `observes` at each step (`measurement`, `state` or `image`) and what it `knows` beforehand (`plan`, `model`, ...). The evaluator gives it only that, writes it in the run record, and `sweep.csv` has a column for each; a sweep warns when its policies are not given the same. The same interface does not make a comparison fair: a policy that observes the true state is not comparable with one that measures through the camera. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
+
+Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the old top-level paths (`from solver...`) are gone. If you installed an earlier version, run `pip uninstall safe-perception-sls` first.
+
+The rollouts can use other components and another robot than the planner's model:
+   - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
+   - `--controller open-loop` applies the nominal inputs only
+   - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
+   - `--video` renders the first rollout through the scene's camera when the simulator doesn't
+   - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark
+
+Such rollouts have the components in their file name, so they don't replace those of the paper.
+
+A sweep runs a grid of such settings and gathers the success and violation rates in `sweep.csv`; each plan is solved once and reused by later sweeps in the same folder:
+
+```
+python -m vision_sls.experiments.sweep parking-lot --simulator model --perception model \
+    --vary "true.E*=1,2,4" --vary variant=ours,nonrobust --output sweeps/parking --jobs 4
+```
+
+A sweep varies any of these, and `set.<option>` or `true.<coefficient>`, over a grid: `--vary "true.E*=1,2,4" --vary variant=ours,nonrobust`.
+
