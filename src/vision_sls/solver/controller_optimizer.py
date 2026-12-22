@@ -1,3 +1,5 @@
+from typing import Any
+
 import cvxpy as cp
 import numpy as np
 from scipy.linalg import block_diag
@@ -5,8 +7,8 @@ from scipy.linalg import block_diag
 from vision_sls.util.SLS import SLS
 
 
-def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list, 
-                  Q_reg, R_reg, Q_reg_f, eta, eta_f):
+def optimize_tube(m: Any, N: int, A_list: Any, B_list: Any, C_list: Any, E_list: Any, F_list: Any, 
+                  Q_reg: np.ndarray, R_reg: np.ndarray, Q_reg_f: np.ndarray, eta: np.ndarray, eta_f: np.ndarray) -> Any:
     nx = m.nx
     nu = m.nu
     ny = m.ny
@@ -24,7 +26,7 @@ def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list,
     # last line of Phi_u_mat is not used ...
 
     # Define the cost function
-    cost = 0
+    cost: Any = 0
 
     # Add the system response matrix constraints in cost function
     # Q_reg = np.sqrt(Q_reg)
@@ -44,7 +46,7 @@ def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list,
     G = np.asarray(m.G)
     Gf = np.asarray(m.Gf)
 
-    def quad_form_diag(G_mat, eta_vec):
+    def quad_form_diag(G_mat: np.ndarray, eta_vec: np.ndarray) -> Any:
         return G_mat.T @ (G_mat * eta_vec[:, None])
     
     # for jj in range(N):
@@ -61,7 +63,7 @@ def optimize_tube(m, N, A_list, B_list, C_list, E_list, F_list,
 
     eta_arr = np.asarray(eta)
 
-    def quad_form_diag_batch(G_mat, eta_mat):
+    def quad_form_diag_batch(G_mat: np.ndarray, eta_mat: np.ndarray) -> Any:
         weighted = eta_mat[:, :, None] * G_mat[None, :, :]
         return np.einsum('pn,kpm->knm', G_mat, weighted, optimize=True)
 

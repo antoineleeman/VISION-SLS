@@ -29,10 +29,11 @@ class Plan:
 
     nominal_x: np.ndarray  # [nx, N + 1]
     nominal_u: np.ndarray  # [nu, N]
-    Phi_xx: np.ndarray
-    Phi_ux: np.ndarray
-    Phi_xy: np.ndarray
-    Phi_uy: np.ndarray
+    # Block matrices, lower block triangular: block (k, j) is how the noise of step j moves the state or input of step k
+    Phi_xx: np.ndarray  # [(N + 1) nx, (N + 1) nx], state from process noise
+    Phi_ux: np.ndarray  # [(N + 1) nu, (N + 1) nx], input from process noise
+    Phi_xy: np.ndarray  # [(N + 1) nx, (N + 1) ny], state from measurement noise
+    Phi_uy: np.ndarray  # [(N + 1) nu, (N + 1) ny], input from measurement noise
 
     @property
     def horizon(self) -> int:
@@ -72,7 +73,7 @@ class Information:
     observes: frozenset[str] = frozenset()
     knows: frozenset[str] = frozenset()
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         unknown = set(self.observes) - set(OBSERVATIONS)
         if unknown:
             raise ValueError(f"cannot observe {sorted(unknown)}, choose from {', '.join(OBSERVATIONS)}")

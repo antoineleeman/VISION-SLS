@@ -1,10 +1,12 @@
+from typing import Any
+
 import casadi as ca
 import numpy as np
 from scipy.linalg import block_diag
 
 from vision_sls.dyn.LTI import LTI
 from vision_sls.dyn.LTV import LTV
-from vision_sls.solver.ocp import OCP
+from vision_sls.solver.ocp import OCP, Obstacles
 
 EPSILON = 1e-10  # small value to avoid numerical issues
 
@@ -15,37 +17,38 @@ SOLVER_OPTIONS: dict[str, dict] = {
 
 
 class QP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=(), qp_solver="qpoases"):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, obstacles: Obstacles = (),
+                 qp_solver: str = "qpoases"):
         super().__init__(N, Q, R, m, Qf)
         self.qp_solver_name = qp_solver
         self.epsilon_backoff = 1e-10
-        self.solution = {}
-        self.solver_params = {}
+        self.solution: dict[str, Any] = {}
+        self.solver_params: dict[str, Any] = {}
         self.verbose = True
 
         # dynamics matrices
         self.initialize_list_dynamics()
 
         # solver matrices
-        self.A_mat = None
-        self.H_mat = None
-        self.nominal_ubg = None  # nominal upper bound on the inequality constraints (without backoff)
-        self.ubg = None
+        self.A_mat: Any = None
+        self.H_mat: Any = None
+        self.nominal_ubg: Any = None  # nominal upper bound on the inequality constraints (without backoff)
+        self.ubg: Any = None
         # self.initialize_dynamics_and_cost_forward_solver()
 
         # solver objects
-        self.solver_qp = None
-        self.ubx_fun = None
-        self.lbx_fun = None
-        self.lbg = None
-        self.q_cost_lin = None
-        self.q_cost_quad = None
-        self.init_guess = None
+        self.solver_qp: Any = None
+        self.ubx_fun: Any = None
+        self.lbx_fun: Any = None
+        self.lbg: Any = None
+        self.q_cost_lin: Any = None
+        self.q_cost_quad: Any = None
+        self.init_guess: Any = None
         self.initialize_solver(obstacles)
         if not obstacles:  # the model's own dynamics, so that the QP can be solved as it is; SCP replaces them
             self.update_dynamics(self.A_list, self.B_list, self.E_list, self.g_list)
 
-    def solve(self, x0, obstacles=()):
+    def solve(self, x0: np.ndarray, obstacles: Obstacles = ()) -> dict[str, Any]:
         """
         This method solves the forward pass of the fast-SLS algorithm. In particular, it solves a linear trajectory
         optimization problem. For each iteration of the fast-SLS algorithm, it solves the problem with different
@@ -120,7 +123,7 @@ class QP(OCP):
 
         return self.solution
     
-    def init_A_mat(self, obstacles=()):
+    def init_A_mat(self, obstacles: Obstacles = ()) -> ca.DM:
         m = self.m
 
         nx = m.nx
@@ -134,8 +137,8 @@ class QP(OCP):
         G = np.ones((ni, nx + nu))
         Gf = np.ones((ni_f, nx))
 
-        def x_off(t): return t*(nx+nu) 
-        def u_off(t): return t*(nx+nu) + nx  
+        def x_off(t: int) -> int: return t*(nx+nu) 
+        def u_off(t: int) -> int: return t*(nx+nu) + nx  
 
         base_rows = N*(nx + ni)
         total_rows = base_rows + ni_f + (len(obstacles) * N)
@@ -167,7 +170,7 @@ class QP(OCP):
         A_mat = ca.DM(A_mat)
         return A_mat
 
-    def initialize_solver(self, obstacles=()):
+    def initialize_solver(self, obstacles: Obstacles = ()) -> Any:
         """
         This method initializes the solver for the forward pass of the fast-SLS algorithm.
         In particular, it creates a Casadi "conic" object that contains the structure of the optimization problem.
@@ -233,7 +236,8 @@ class QP(OCP):
 
         return self.solver_qp
     
-    def reconstruct_A_mat(self, A_list, B_list, G, Gf, obst_centers, obstacles, primal_pos, loose_terminal):
+    def reconstruct_A_mat(self, A_list: list, B_list: list, G: Any, Gf: Any, obst_centers: list, obstacles: Obstacles,
+                          primal_pos: Any, loose_terminal: bool) -> ca.DM:
         m = self.m
 
         nx = m.nx
@@ -242,8 +246,8 @@ class QP(OCP):
         ni_f = m.ni_f  
         N = self.N
 
-        def x_off(t): return t*(nx+nu)
-        def u_off(t): return t*(nx+nu) + nx 
+        def x_off(t: int) -> int: return t*(nx+nu)
+        def u_off(t: int) -> int: return t*(nx+nu) + nx 
 
         base_rows = N*(nx + ni)
         total_rows = base_rows + ni_f + (len(obstacles) * N)
@@ -279,7 +283,8 @@ class QP(OCP):
         A_mat = ca.DM(A_mat)
         return A_mat
 
-    def initialize_dynamics_and_cost_forward_solver(self, obstacles=(), primal_pos=(), loose_terminal=False):
+    def initialize_dynamics_and_cost_forward_solver(self, obstacles: Obstacles = (), primal_pos: Any = (),
+                                                    loose_terminal: bool = False) -> None:
         """
         Constructs a big matrix from a list of A and B matrices.
         :return: The constructed big matrix.
@@ -325,8 +330,9 @@ class QP(OCP):
 
         self.init_guess = np.zeros((N+1)*nx + N*nu + ni_f)
 
-    def update_dynamics(self, new_A_list, new_B_list, new_E_list=None, new_g_list=None, 
-                        obstacles=(), primal_pos=(), loose_terminal=False):
+    def update_dynamics(self, new_A_list: list, new_B_list: list, new_E_list: list | None = None,
+                        new_g_list: list | None = None, obstacles: Obstacles = (), primal_pos: Any = (),
+                        loose_terminal: bool = False) -> None:
         """
         Update the dynamics matrices A and B.
         :param new_A_list: new list of A matrices
@@ -355,7 +361,7 @@ class QP(OCP):
         # reinitialize the dynamics and cost forward solver
         self.initialize_dynamics_and_cost_forward_solver(obstacles, primal_pos, loose_terminal)
 
-    def update_ubg(self, new_ubg):
+    def update_ubg(self, new_ubg: Any) -> None:
         """
         Update the upper bound on the inequality constraints.
         :param new_ubg: new upper bound on the inequality constraints
@@ -363,14 +369,14 @@ class QP(OCP):
         """
         self.ubg = new_ubg
 
-    def reset_ubg(self):
+    def reset_ubg(self) -> None:
         """
         Reset the upper bound on the inequality constraints to the nominal value.
         :return:
         """
         self.ubg = self.nominal_ubg
 
-    def offset_constraints(self, offset_equality_constraints, obstacles):
+    def offset_constraints(self, offset_equality_constraints: Any, obstacles: Obstacles) -> None:
         """
         Offset the upper bound on the equality constraints.
         :param offset_equality_constraints: value to offset the upper bound on the equality constraints
@@ -401,7 +407,7 @@ class QP(OCP):
         if not isinstance(self.lbg, ca.DM):
             self.lbg = ca.DM(self.lbg)
 
-    def update_q_cost_lin(self, q_cost_lin):
+    def update_q_cost_lin(self, q_cost_lin: Any) -> None:
         """
         Update the linear part of the cost.
         :param q_cost_lin: new linear part of the cost
@@ -415,7 +421,7 @@ class QP(OCP):
 
         self.q_cost_lin = q_cost_lin
 
-    def add_q_cost_lin(self, q_cost_lin):
+    def add_q_cost_lin(self, q_cost_lin: Any) -> None:
         """
         Add to the linear part of the cost.
         :param q_cost_lin: new linear part of the cost
@@ -430,7 +436,7 @@ class QP(OCP):
         self.q_cost_lin += q_cost_lin
 
 
-    def reset_q_cost_lin(self):
+    def reset_q_cost_lin(self) -> None:
         """
         Reset the linear part of the cost to zero.
         :return:
@@ -440,10 +446,10 @@ class QP(OCP):
         N = self.N
         self.q_cost_lin = ca.DM.zeros((nx + nu) * N + nx + self.m.ni_f)
 
-    def update_q_cost_quad(self, q_cost_quad):
+    def update_q_cost_quad(self, q_cost_quad: Any) -> None:
         self.q_cost_quad = ca.DM(q_cost_quad)
     
-    def reset_q_cost_quad(self):
+    def reset_q_cost_quad(self) -> None:
         nx = self.m.nx
         nu = self.m.nu
         N = self.N

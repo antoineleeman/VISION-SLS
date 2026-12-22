@@ -12,22 +12,28 @@ from vision_sls.solver.fast_OF_SLS import fast_OF_SLS
 from vision_sls.solver.linearization import Linearizer
 from vision_sls.solver.nlp import NLP
 from vision_sls.solver.nlp_multi_goal import NLP as NLP_multi
+from vision_sls.solver.ocp import Obstacles
 from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.results import SCPSolution, Status
 from vision_sls.solver.tube import SystemResponse, TubeSolver
 from vision_sls.solver.tube_cost import TubeCostModel
+from vision_sls.solver.validation import check_obstacles, check_problem, check_task
 from vision_sls.util.table import IterationTable
 
 
 class SCP_OF_SLS(OCP_OF):
     LOOSE_TERMINAL_ITERATIONS = 5  # the first iterations may violate the terminal constraints, at a cost
 
-    def __init__(self, N, Q, R, m, Qf, Q_reg=None, R_reg=None, Q_reg_f=None, *, obstacles=(), init_guess=None,
-                 config: SolverConfig | None = None, tube: TubeSolver | None = None, **options):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
+                 R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None, *, obstacles: Obstacles = (),
+                 init_guess: Any = None, config: SolverConfig | None = None, tube: TubeSolver | None = None,
+                 **options: Any):
         """:param obstacles: (center, radius) of each circle to avoid in the first two states
         :param init_guess: first guess for IPOPT
         :param tube: how to synthesise the tube, RiccatiTube by default
         :param options: fields of SolverConfig, replacing those of config"""
+        check_problem(m, N, Q, R, Qf)
+        check_obstacles(obstacles)
         super().__init__(N, Q, R, m, Qf, Q_reg, R_reg, Q_reg_f)
         self.config = replace(config or SolverConfig(), **options)
 
@@ -44,14 +50,16 @@ class SCP_OF_SLS(OCP_OF):
                                                  convex=self.config.convex_tube_cost)
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         self.current_iteration: dict[str, Any] = {}
         self.it_data: dict[int, dict[str, Any]] = {}
         self.fast_SLS_solver.reset_solver_to_zeros()
 
-    def solve(self, x0, xG=None, obstacles=()) -> SCPSolution:
+    def solve(self, x0: np.ndarray, xG: np.ndarray | None = None, obstacles: Obstacles = ()) -> SCPSolution:
         """Plan from x0 to xG, the origin by default, or one goal per row for each time step."""
         xG = np.zeros(self.m.nx) if xG is None else xG
+        check_task(x0, xG, self.m.nx, self.N)
+        check_obstacles(obstacles)
         if not self.solve_nominal_trajectory(x0, xG):
             return SCPSolution(Status.NO_INITIAL_TRAJECTORY)
         self.goal_offset = self.stack_goals(xG)
@@ -91,7 +99,7 @@ class SCP_OF_SLS(OCP_OF):
         stages = np.hstack([goals[:-1], np.zeros((self.N, self.m.nu))])
         return np.concatenate([stages.ravel(), goals[-1], np.zeros(self.m.ni_f)]).reshape(-1, 1)
 
-    def solve_nominal_trajectory(self, x0, xG) -> bool:
+    def solve_nominal_trajectory(self, x0: np.ndarray, xG: np.ndarray) -> bool:
         """Trajectory to start from, without noise: the stored one if there is, otherwise solved with IPOPT."""
         if self.config.initialization_file is not None:
             data = np.load(self.config.initialization_file)
@@ -110,7 +118,7 @@ class SCP_OF_SLS(OCP_OF):
                                       dual_vec=np.copy(dual), cost_nominal=cost)
         return True
 
-    def update_jacobian(self, obstacles=(), cur_iter=0):
+    def update_jacobian(self, obstacles: Obstacles = (), cur_iter: int = 0) -> None:
         """Linearise around the current plan and pass the subproblem to fast-SLS."""
         it, fast = self.current_iteration, self.fast_SLS_solver
         lists = self.linearizer.along(it["primal_x"], it["primal_u"])
@@ -132,7 +140,7 @@ class SCP_OF_SLS(OCP_OF):
             fast.solver_forward.update_q_cost_quad(tube_hessian + self.config.H_reg_coef * step)
         fast.solver_forward.update_q_cost_lin(gradient)
 
-    def socp_step(self, obstacles=()) -> Status | None:
+    def socp_step(self, obstacles: Obstacles = ()) -> Status | None:
         """Solve the subproblem and move the plan. Return why it failed, if it did."""
         it, fast = self.current_iteration, self.fast_SLS_solver
         step = fast.solve(np.zeros(self.m.nx), obstacles, it["primal_x"][:2])

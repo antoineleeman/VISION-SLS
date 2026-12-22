@@ -1,10 +1,19 @@
+from typing import Any
 import numpy as np
 from vision_sls.dyn.model import Model
 import casadi as ca
 import matplotlib.pyplot as plt
 
 class Unicycle(Model):
-    def __init__(self):
+    """The 4D car.
+
+    State [4]: position x, y [m]; heading [rad], counterclockwise from the x axis; forward speed [m/s].
+    Input [2]: yaw rate [rad/s], forward acceleration [m/s^2].
+    Frame: the planner's, fixed to the parking lot. The scene and the network have x 3 m further, see PARKING_OFFSET in
+    vision_sls.experiments.scenarios.
+    """
+
+    def __init__(self) -> None:
         self.nx = 4
         self.nu = 2
         self.dt = 0.2
@@ -28,7 +37,7 @@ class Unicycle(Model):
         
         self.nw = self.nx
 
-    def ode(self, X, u, w):
+    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
         x, y , theta, v = ca.vertsplit(X)
         xdot = v * np.cos(theta)
         ydot = v * np.sin(theta)
@@ -37,11 +46,12 @@ class Unicycle(Model):
         Xd = ca.vertcat(xdot, ydot, thetadot, vdot) + self.E @ w
         return Xd
     
-    def replace_constraints(self, x_max, x_min, u_max, u_min, x_max_f, x_min_f):
+    def replace_constraints(self, x_max: np.ndarray, x_min: np.ndarray, u_max: np.ndarray, u_min: np.ndarray,
+                            x_max_f: np.ndarray, x_min_f: np.ndarray) -> None:
         self.g = np.concatenate((x_max, u_max, -x_min, -u_min))
         self.gf = np.concatenate((x_max_f, -x_min_f))
 
-    def plot_nominal_trajectory(self, X, ax=None):
+    def plot_nominal_trajectory(self, X: np.ndarray, ax: Any = None) -> Any:
         """
         Plot the nominal trajectory in the state space.
         
@@ -63,7 +73,7 @@ class Unicycle(Model):
         return ax
     
     @staticmethod
-    def plot_tube_as_rectangle(backoff, center, ax=None):
+    def plot_tube_as_rectangle(backoff: np.ndarray, center: np.ndarray, ax: Any = None) -> Any:
         """
         Plot bounding box as a rectangle.
         

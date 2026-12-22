@@ -89,7 +89,10 @@ FOREST = (
 
 
 class QuadrotorCamera:
-    """The front camera of a quadrotor in a snowy forest."""
+    """The front camera of a quadrotor in a snowy forest, looking along the y axis of its body.
+
+    The tilt angles theta_x and theta_y of the state are rendered as rotations about the y and z axes.
+    """
 
     def __init__(self, assets: Path, gui: bool = True):
         self.env = env = _connect(gui)

@@ -1,15 +1,20 @@
+from typing import Any
+
+import numpy as np
+
 from vision_sls.dyn.LTI_OF import LTI_OF
 from vision_sls.dyn.LTV_OF import LTV_OF
 from vision_sls.solver.ocp import OCP
 
 
 class OCP_OF(OCP):
-    def __init__(self, N, Q, R, m, Qf, Q_reg=None, R_reg=None, Q_reg_f=None):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
+                 R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None):
         super().__init__(N, Q, R, m, Qf, Q_reg, R_reg, Q_reg_f)
         self.C_list = None
         self.F_list = None
 
-    def initialize_list_dynamics(self):
+    def initialize_list_dynamics(self) -> None:
         """
         Initialize the linear dynamics.
         :return:

@@ -1,3 +1,4 @@
+from typing import Any
 import numpy as np
 
 from vision_sls.dyn.turtlebot import Turtlebot
@@ -6,10 +7,12 @@ from vision_sls.dyn.turtlebot import Turtlebot
 class Turtlebot_OF(Turtlebot):
     """TurtleBot of the hardware experiment, measured as y = C x + F v with a constant noise level F.
 
+    The measurement [3] is the output of the network, a mix of position [m] and heading [rad] without a unit of its own.
+
     The bound fitted for its perception (vision_sls.perception.bounds.TurtlebotNoiseBound) is not used by the plan.
     """
 
-    def __init__(self, noise_bound=None):
+    def __init__(self, noise_bound: Any = None):
         Turtlebot.__init__(self)
         self.ny = 3
         self.nv = 3
@@ -20,12 +23,12 @@ class Turtlebot_OF(Turtlebot):
         self.F = 0.05 * np.eye(self.ny)
         self.noise_bound = noise_bound
 
-    def measurement(self, x, v):
+    def measurement(self, x: Any, v: Any) -> Any:
         measurement = self.C @ x + self.F @ v
 
         return measurement
 
-    def get_disturbance(self, x, scale=1.0):
+    def get_disturbance(self, x: Any, scale: float = 1.0) -> Any:
         """The learned noise bound at x, which the plan does not use."""
         if self.noise_bound is None:
             from vision_sls.perception.bounds import TurtlebotNoiseBound

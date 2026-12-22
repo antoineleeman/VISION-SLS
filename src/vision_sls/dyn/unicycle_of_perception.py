@@ -1,12 +1,16 @@
+from typing import Any
 import numpy as np
 
 from vision_sls.dyn.unicycle import Unicycle
 
 
 class Unicycle_OF(Unicycle):
-    """Unicycle measured by a learned perception: y = C x + e(x) v, with the learned noise bound e."""
+    """Unicycle measured by a learned perception: y = C x + e(x) v, with the learned noise bound e.
 
-    def __init__(self, noise_bound=None):
+    The measurement [3] is the output of the network, a mix of position [m] and heading [rad] without a unit of its own.
+    """
+
+    def __init__(self, noise_bound: Any = None):
         Unicycle.__init__(self)
         self.ny = 3
         self.nv = 3
@@ -20,16 +24,16 @@ class Unicycle_OF(Unicycle):
             noise_bound = UnicycleNoiseBound()
         self.noise_bound = noise_bound
 
-    def measurement(self, x, v):
+    def measurement(self, x: Any, v: Any) -> Any:
         e = self.get_disturbance(x, 1.) * np.eye(self.nv)
         measurement = self.C @ x + e @ v
 
         return measurement
 
-    def get_disturbance(self, x, scale=1.0):
+    def get_disturbance(self, x: Any, scale: float = 1.0) -> Any:
         return self.noise_bound(x, scale)
 
-    def plot_disturbance_map(self, ax):
+    def plot_disturbance_map(self, ax: Any) -> Any:
         x_min, x_max = -0.5-3, 3.5-3
         y_min, y_max = -2.0, 2.0
         # Dense grid in x; replicate along y

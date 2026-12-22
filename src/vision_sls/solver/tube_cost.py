@@ -1,5 +1,7 @@
 """How the cost of the tube changes with the plan, which is what makes the plan gather information."""
 
+from typing import Any
+
 import casadi as ca
 import numpy as np
 
@@ -14,7 +16,7 @@ class TubeCostModel:
 
     MIN_CURVATURE = 0.01
 
-    def __init__(self, m, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function, *,
+    def __init__(self, m: Any, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function, *,
                  delayed_noise: bool = True, convex: bool = True):
         self.convex = convex
         nx, nu, times = m.nx, m.nu, range(N + 1)

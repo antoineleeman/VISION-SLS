@@ -117,6 +117,40 @@ def test_unknown_or_invalid_options_are_rejected():
         SolverConfig(tolerance=0)
 
 
+@pytest.mark.parametrize("option, value", [("qp_solver", "typo"), ("tube", "typo"), ("H_reg_coef", -1.0),
+                                           ("H_reg_coef", float("nan")), ("tolerance", "small"),
+                                           ("max_iterations", 2.5), ("fast_max_iterations", True)])
+def test_the_invalid_option_is_named(option, value):
+    with pytest.raises(ValueError, match=option):
+        SolverConfig(**{option: value})
+
+
+@pytest.mark.parametrize("x0, xG, obstacles, message", [
+    (np.zeros(3), None, (), "start x0 must have shape"),
+    (np.array([np.nan, 2.0]), None, (), "start x0 must be finite"),
+    (X0, np.zeros(3), (), "goal xG must have shape"),
+    (X0, np.array([0.0, np.inf]), (), "goal xG must be finite"),
+    (X0, None, ((np.zeros(3), 1.0),), "center of obstacle 0"),
+    (X0, None, ((np.zeros(2), -1.0),), "radius of obstacle 0"),
+])
+def test_an_invalid_task_is_named(x0, xG, obstacles, message):
+    with pytest.raises(ValueError, match=message):
+        make_solver()[1].solve(x0, xG, obstacles)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"N": 0}, "horizon"), ({"N": 2.5}, "horizon"), ({"dt": -0.1}, "time step"), ({"dt": 0.0}, "time step"),
+    ({"Q": np.eye(3)}, "Q must have shape"), ({"R": np.nan * np.eye(2)}, "R must be finite"),
+    ({"Qf": np.eye(1)}, "Qf must have shape"),
+])
+def test_an_invalid_problem_is_named(change, message):
+    problem = {"N": 10, "Q": np.eye(2), "R": np.eye(2), "Qf": np.eye(2), "dt": 0.2, **change}
+    m = LightDark_OF()
+    m.dt = problem.pop("dt")
+    with pytest.raises(ValueError, match=message):
+        SCP_OF_SLS(problem["N"], problem["Q"], problem["R"], m, problem["Qf"])
+
+
 def test_solution_is_a_mapping():
     _, sol = solve(True)
     assert sol["primal_x"] is sol.primal_x

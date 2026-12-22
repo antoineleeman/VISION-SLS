@@ -1,9 +1,15 @@
+from typing import Any
 from vision_sls.dyn.model import Model
 import numpy as np
 
 
 class LTV(Model):
-    def __init__(self, m, N):
+    """x_{k+1} = A_k x_k + B_k u_k: a nonlinear model linearised along a trajectory, in deviations from it.
+
+    A, B have N entries; E and the bounds g have N + 1, E_0 for the initial state and g_N for the terminal constraints.
+    """
+
+    def __init__(self, m: Any, N: int):
         # m is a nonlinear model
         self.N = N
         self.nx = m.nx
@@ -20,10 +26,10 @@ class LTV(Model):
         self.g_list = [np.zeros(self.ni) for _ in range(N)]
         self.g_list.append(np.zeros(self.ni_f))
 
-    def ddyn(self, x, u, k):
+    def ddyn(self, x: Any, u: Any, k: int) -> Any:  # type: ignore[override]  # k: the step
         return self.A_list[k] @ x + self.B_list[k] @ u
 
-    def update_model(self, new_list_A, new_list_B, new_list_E, new_list_g):
+    def update_model(self, new_list_A: list, new_list_B: list, new_list_E: list, new_list_g: list) -> None:
         """
         Initialize the LTV dynamics.
         :return:
@@ -33,7 +39,7 @@ class LTV(Model):
         self.E_list = new_list_E
         self.g_list = new_list_g
 
-    def update_constraints(self, G, g, Gf, gf):
+    def update_constraints(self, G: Any, g: Any, Gf: Any, gf: Any) -> None:
         self.G = G
         if not isinstance(g, list):
             self.g_list = [g for _ in range(self.N)]
@@ -45,7 +51,7 @@ class LTV(Model):
 
         self.assign_dimensions()
 
-    def assign_dimensions(self):
+    def assign_dimensions(self) -> None:
         self.nx = self.A_list[0].shape[0]
         self.nu = self.B_list[0].shape[1]
         self.nw = self.E_list[0].shape[1]

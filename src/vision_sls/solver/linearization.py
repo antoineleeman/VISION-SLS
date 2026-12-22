@@ -1,5 +1,7 @@
 """Linearisation of a nonlinear model along a trajectory."""
 
+from typing import Any
+
 import casadi as ca
 import numpy as np
 
@@ -7,13 +9,13 @@ import numpy as np
 class Linearizer:
     """Jacobians of x+ = ddyn(x, u, w) and y = measurement(x, v) at zero noise."""
 
-    def __init__(self, m):
+    def __init__(self, m: Any):
         self.m = m
         x, u, w, v, xp = (ca.MX.sym(name, n) for name, n in
                           (("x", m.nx), ("u", m.nu), ("w", m.nw), ("v", m.nv), ("xp", m.nx)))
         ddyn, meas = m.ddyn(x, u, w, m.dt), m.measurement(x, v)
 
-        def noise_free(name, inputs, expression):
+        def noise_free(name: str, inputs: list, expression: Any) -> ca.Function:
             zeros = [ca.DM.zeros(m.nw, 1), ca.DM.zeros(m.nv, 1)]
             return ca.Function(name, inputs, ca.substitute([expression], [w, v], zeros))
 

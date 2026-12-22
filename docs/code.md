@@ -25,7 +25,7 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | Part | Job | Knows nothing of |
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
-| `dyn` | dynamics and measurement models | simulators, networks |
+| `dyn` | dynamics and measurement models; their docstrings give the order, units and frame of the states | simulators, networks |
 | `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `OpenLoopPolicy` | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), and the learned noise bounds | the solver |

@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
+from vision_sls.dyn.G1.G1 import G1
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.dyn.quad_10d import Quad10d
 from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
@@ -39,3 +40,28 @@ def test_noise_free_measurement_is_linear(model):
     y = np.ravel(np.asarray(ca.DM(model.measurement(x, np.zeros(model.nv)))))
     assert y.shape == (model.ny,)
     np.testing.assert_allclose(y, np.asarray(model.C) @ x, atol=1e-12)
+
+
+def test_a_step_does_not_change_the_model():
+    model = Unicycle()
+    x, u, w, dt = np.array([0.0, 0.0, 0.3, 1.0]), np.zeros(model.nu), np.zeros(model.nw), model.dt
+    short = np.ravel(model.ddyn(x, u, w, dt / 4))
+    assert model.dt == dt
+    np.testing.assert_array_equal(np.ravel(model.ddyn(x, u)), np.ravel(model.ddyn(x, u, w, dt)))  # dt by default
+    assert short[0] < np.ravel(model.ddyn(x, u))[0]
+
+
+def test_g1_rejects_a_step_it_is_not_compiled_for():
+    model = object.__new__(G1)  # without its compiled library
+    model.dt = G1.COMPILED_DT
+    with pytest.raises(ValueError, match="compiled for steps"):
+        model.ddyn(np.zeros(59), np.zeros(23), np.zeros(59), h=0.05)
+
+
+@pytest.mark.parametrize("state, moves, stays", [(6, 3, 4), (7, 4, 3), (8, 6, 7), (9, 7, 6)])
+def test_quadrotor_state_order(state, moves, stays):
+    """theta_x and theta_y accelerate it along x and y; omega_x and omega_y turn theta_x and theta_y."""
+    x = np.zeros(10)
+    x[state] = 0.1
+    rate = np.ravel(ca.DM(Quad10d().ode(x, np.zeros(3), np.zeros(10))))
+    assert rate[moves] > 0 and rate[stays] == 0
