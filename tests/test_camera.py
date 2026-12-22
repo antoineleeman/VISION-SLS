@@ -63,7 +63,7 @@ def test_closed_loop_through_images(dino):
     def camera(state):
         return np.full((64, 64, 3), [*np.round((state - low) / size * 255), 0], dtype=np.uint8)
 
-    scenario, config = make_scenario(ExperimentConfig("light-dark")), ExperimentConfig("light-dark")
+    scenario, config = make_scenario(ExperimentConfig("light-dark")), ExperimentConfig("light-dark", solver={"parallel": False})
     solution = scenario.make_solver(config).solve(scenario.x0, scenario.xG)
     responses = (solution[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy"))
     plan, images = Plan(solution.primal_x, solution.primal_u, *responses), []
