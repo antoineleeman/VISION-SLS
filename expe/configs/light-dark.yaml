@@ -1,6 +1,0 @@
-# Light-dark as in the paper: python -m vision_sls.experiments --config expe/configs/light-dark.yaml
-scenario: light-dark
-plan:
-  variant: ours
-rollouts:
-  count: 50

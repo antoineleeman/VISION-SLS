@@ -44,3 +44,21 @@ def test_plan_matches_golden(script, variant, name, tmp_path, update_golden):
     golden = np.load(GOLDEN / f"{name}.npz")
     for key in KEYS:
         np.testing.assert_allclose(plan[key], golden[key], atol=ATOL, rtol=0, err_msg=key)
+
+
+# plans of the original code of the paper: not to be updated
+@pytest.mark.regression
+@pytest.mark.skipif(not OLD_OSQP, reason="the plans of the paper need the OSQP of CasADi 3.7")
+@pytest.mark.parametrize(("scenario", "variant", "name"), [
+    ("light-dark", "nonrobust", "light-dark_nonrobust_0"),
+    ("parking-lot", "ours", "unicycle_of_perception_0"),
+    ("quadrotor", "ours", "quad10d_perception_0"),
+])
+def test_paper_settings_give_the_plan_of_the_original_code(scenario, variant, name, tmp_path):
+    cmd = [sys.executable, "-m", "vision_sls.experiments", scenario, variant, "--output", str(tmp_path),
+           "--config", str(ROOT / "expe" / "configs" / "paper" / f"{scenario}.yaml")]
+    run = subprocess.run(cmd, cwd=tmp_path, env=os.environ | {"MPLBACKEND": "Agg"}, capture_output=True, text=True, timeout=900)
+    assert run.returncode == 0, run.stderr[-2000:]
+    plan, golden = np.load(tmp_path / "data" / f"{name}.npz"), np.load(GOLDEN / "paper" / f"{scenario}_{variant}_0.npz")
+    for key in KEYS:
+        np.testing.assert_allclose(plan[key].squeeze(), golden[key], atol=ATOL, rtol=0, err_msg=key)

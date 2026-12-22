@@ -4,7 +4,7 @@
 
 `python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
 
-An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, and `ExperimentConfig.to_yaml()` writes any configuration in this form:
+An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, with the solver settings of the [paper and the revised ones](reproduce.md#paper-and-revised-settings), and `ExperimentConfig.to_yaml()` writes any configuration in this form:
 
 ```yaml
 scenario: parking-lot

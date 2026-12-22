@@ -45,7 +45,8 @@ def plan(config: ExperimentConfig, output: Path = Path("."), name: str | None = 
     seconds = time.perf_counter() - start
     print(f"total runtime: {seconds:.3f}s")
 
-    usable = solution.converged or (solution.success and not scenario.needs_convergence)
+    needs_convergence = scenario.needs_convergence and not solver.config.accept_unconverged
+    usable = solution.converged or (solution.success and not needs_convergence)
     if usable:
         path.parent.mkdir(parents=True, exist_ok=True)
         np.savez(path, **{key: np.array(solution[entry]) for key, entry in PLAN_ENTRIES.items()})

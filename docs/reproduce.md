@@ -12,6 +12,34 @@ python generate_ddyn.py
 clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 ```
 
+## Paper and revised settings
+
+The solver changed after the paper. `expe/configs` has both settings for each experiment that they affect:
+
+| Setting | `paper/*.yaml` | `revised/*.yaml`, the default |
+| --- | --- | --- |
+| `delayed_noise`: sensor noise in the gradient of the tube cost | at the same step | one step before, as in the tube itself |
+| `convex_tube_cost`: Hessian of the tube cost | as it is | without its negative curvature |
+| `qp_solver` | OSQP | qpOASES, exact |
+| `max_iterations`, `accept_unconverged` | 20, then uses the last plan | 100, then gives no plan |
+| `H_reg_coef` of the 4D car | 4 | 1 |
+
+The paper settings give the plans of the original code; they need `casadi<3.8`, whose OSQP it used. The TurtleBot keeps the settings of its hardware plan, and the humanoid keeps OSQP, 20 iterations and the last plan; neither depends on the tube cost, so they have one setting. The commands below use the revised solver unless you pass `--config`:
+
+```
+python -m vision_sls.experiments light-dark nonrobust --config expe/configs/paper/light-dark.yaml --output results/paper
+```
+
+Success and constraint-violation rates over the 15 starts of Table I:
+
+| Light-dark | Published | Paper settings | Revised |
+| --- | --- | --- | --- |
+| Ours | 100% / 0% | 100% / 0% | 100% / 0% |
+| CE | 90.13% / 9.87% | 90.13% / 9.87% | 90.13% / 9.87% |
+| NR | 87.73% / 12.27% | 87.73% / 12.27% | 92.93% / 7.07% |
+
+The rows of the 4D car and the quadrotor have not been rerun yet with the camera. With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 7 for NR: its averages would leave out the others.
+
 ## Figures and tables
 
 Each experiment has a folder in `expe`; run its scripts from there. A planner script (`main_*.py`) solves the planning problem and saves the plan in `data/`; a rollout script (`run_*.py`) simulates the closed loop from that plan and saves the rollouts next to it. Every script takes the variant: `ours` (default), `CE` (certainty equivalent) or `nonrobust` (NR in the paper), then the number of rollouts, `--index` for another start state and `--seed` for other disturbances. The parking lot and quadrotor rollouts render each camera image in PyBullet and pass it through DINOv2, which opens a window.
@@ -36,14 +64,16 @@ python run_parking_lot_dino.py nonrobust 50
 python plot.py                                    # imgs/parking_lot_full.png
 ```
 
-**Table I** averages 15 random initial states with 50 rollouts each. A sweep solves the plan of each start and variant, runs its rollouts and writes one row per run in `sweep.csv`; run it from the experiment's folder:
+**Table I** averages 15 random initial states with 50 rollouts each. A sweep solves the plan of each start and variant, runs its rollouts and writes one row per run in `sweep.csv`:
 
 ```
+SETTINGS=paper    # or revised
+CONFIGS=$(git rev-parse --show-toplevel)/expe/configs/$SETTINGS
 STARTS=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14
-python -m vision_sls.experiments.sweep light-dark  --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/light-dark
-python -m vision_sls.experiments.sweep parking-lot --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/parking-lot
-python -m vision_sls.experiments.sweep quadrotor   --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/quadrotor
-python -m vision_sls.experiments.sweep humanoid    --vary variant=ours,CE,nonrobust --seed 0 --output table1/humanoid   # one start, from expe/humanoid
+for experiment in light-dark parking-lot quadrotor; do
+  python -m vision_sls.experiments.sweep --config $CONFIGS/$experiment.yaml --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/$SETTINGS/$experiment
+done
+python -m vision_sls.experiments.sweep humanoid --vary variant=ours,CE,nonrobust --seed 0 --output table1/humanoid   # one start, from expe/humanoid
 ```
 
 `--jobs 4` runs four settings at a time; keep one for the parking lot and the quadrotor, whose rollouts open a PyBullet window each. The success rate (SR) and constraint-violation rate (CVR) of each variant are the means of the columns `success_rate` and `violation_rate` over its rows:
@@ -52,7 +82,7 @@ python -m vision_sls.experiments.sweep humanoid    --vary variant=ours,CE,nonrob
 python -c "import csv, sys, statistics as s; rows = list(csv.DictReader(open(sys.argv[1])))
 for v in ('ours', 'CE', 'nonrobust'):
     r = [x for x in rows if x['variant'] == v and x['success_rate']]
-    print(v, 'SR %.2f%%' % (100 * s.mean(float(x['success_rate']) for x in r)), 'CVR %.2f%%' % (100 * s.mean(float(x['violation_rate']) for x in r)))" table1/parking-lot/sweep.csv
+    print(v, 'SR %.2f%%' % (100 * s.mean(float(x['success_rate']) for x in r)), 'CVR %.2f%%' % (100 * s.mean(float(x['violation_rate']) for x in r)))" table1/paper/parking-lot/sweep.csv
 ```
 
 Notes on single results:
