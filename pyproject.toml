@@ -24,8 +24,9 @@ dependencies = [
 # models with a learned perception error bound
 perception = ["drake>=1.12", "sympy>=1.14", "torch>=2.0.1", "typing-extensions"]
 # rollouts through the PyBullet cameras and the DINOv2 networks; downloads DINOv2 on first use
-images = ["dotmap>=1.3", "params-proto>=2.13", "pillow>=10", "pybullet>=3.2.5", "torch>=2.0.1",
-          "torchvision>=0.15", "tqdm>=4.66"]
+# params-proto 3 has another interface; the racecar of PyBullet needs an old gym, and the pkg_resources of setuptools
+images = ["dotmap>=1.3", "gym>=0.21,<0.26", "params-proto>=2.13,<3", "pillow>=10", "pybullet>=3.2.5", "setuptools<81",
+          "torch>=2.0.1", "torchvision>=0.15", "tqdm>=4.66"]
 # MOSEK benchmarks, needs a licence
 sdp = ["mosek>=11"]
 dev = ["hypothesis>=6.100", "mypy==1.18.2", "pytest>=8.3", "ruff==0.14.0", "types-PyYAML"]
