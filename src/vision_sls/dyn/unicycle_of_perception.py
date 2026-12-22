@@ -1,6 +1,7 @@
 from typing import Any
 import numpy as np
 
+from vision_sls.dyn.model import Vector
 from vision_sls.dyn.unicycle import Unicycle
 
 
@@ -24,13 +25,13 @@ class Unicycle_OF(Unicycle):
             noise_bound = UnicycleNoiseBound()
         self.noise_bound = noise_bound
 
-    def measurement(self, x: Any, v: Any) -> Any:
+    def measurement(self, x: Vector, v: Vector) -> Vector:
         e = self.get_disturbance(x, 1.) * np.eye(self.nv)
         measurement = self.C @ x + e @ v
 
         return measurement
 
-    def get_disturbance(self, x: Any, scale: float = 1.0) -> Any:
+    def get_disturbance(self, x: Vector, scale: float = 1.0) -> Vector:
         return self.noise_bound(x, scale)
 
     def plot_disturbance_map(self, ax: Any) -> Any:

@@ -1,5 +1,5 @@
 from typing import Any
-from vision_sls.dyn.model import Model
+from vision_sls.dyn.model import Model, Vector
 import casadi as ca
 import numpy as np
 import matplotlib.pyplot as plt
@@ -33,7 +33,7 @@ class LightDark(Model):
         self.noise = 0.05  # process noise per unit disturbance
         self.nw = self.nx
 
-    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
+    def ode(self, X: Vector, u: Vector, w: Vector) -> Vector:
         x1, x2 = ca.vertsplit(X)
 
         return ca.vertcat(u[0]+self.noise*w[0], u[1]+self.noise*w[1])

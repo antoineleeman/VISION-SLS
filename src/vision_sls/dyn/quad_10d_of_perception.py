@@ -2,6 +2,7 @@ from typing import Any
 import casadi as ca
 import numpy as np
 
+from vision_sls.dyn.model import Vector
 from vision_sls.dyn.quad_10d import Quad10d
 
 
@@ -29,7 +30,7 @@ class Quad10d_OF(Quad10d):
             noise_bound = QuadrotorNoiseBound()
         self.noise_bound = noise_bound
 
-    def measurement(self, x: Any, v: Any) -> Any:
+    def measurement(self, x: Vector, v: Vector) -> Vector:
         e = self.get_disturbance(x, 1.)
         if isinstance(x, ca.MX):
             measurement = self.C @ x + ca.diag(e) @ v
@@ -38,5 +39,5 @@ class Quad10d_OF(Quad10d):
 
         return measurement
 
-    def get_disturbance(self, x: Any, scale: float = 1.0) -> Any:
+    def get_disturbance(self, x: Vector, scale: float = 1.0) -> Vector:
         return self.noise_bound(x, scale)

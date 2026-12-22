@@ -5,10 +5,11 @@ The robot models take one to state their measurement equation; the solver differ
 """
 
 from pathlib import Path
-from typing import Any
 
 import casadi as ca
 import numpy as np
+
+from vision_sls.dyn.model import Vector
 
 DATA = Path(__file__).parent / "data"
 
@@ -23,7 +24,7 @@ class UnicycleNoiseBound:
         loaded = np.load(path, allow_pickle=True)
         self.theta_poly, self.theta_bias = loaded["theta_poly"][:, None], loaded["theta_bias"][0]
 
-    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+    def __call__(self, x: Vector, scale: float = 1.0) -> Vector:
         """At a state, a CasADi expression or a numpy array whose first axis is the state."""
         x0 = x[0] + 3  # shift the disturbance map to left by 3
         x1 = x[1]
@@ -152,7 +153,7 @@ class QuadrotorNoiseBound:
         self.theta_bias = 0.
         self.monomials = quadrotor_monomials()
 
-    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+    def __call__(self, x: Vector, scale: float = 1.0) -> Vector:
         """One value per measurement, at a state: a CasADi expression or a numpy vector."""
         mons_val = self.monomials(x)
         if isinstance(x, ca.MX):
@@ -173,7 +174,7 @@ class TurtlebotNoiseBound:
         loaded = np.load(path, allow_pickle=True)
         self.theta_poly, self.theta_bias = loaded["theta_poly"][:, None], loaded["theta_bias"]
 
-    def __call__(self, x: Any, scale: float = 1.0) -> Any:
+    def __call__(self, x: Vector, scale: float = 1.0) -> Vector:
         x0, x1, x2 = x[0], x[1], x[2]
         theta = self.theta_poly
         e = 1*theta[0,0] + x2*theta[1,0] + x2**2*theta[2,0] + x2**3*theta[3,0] + \

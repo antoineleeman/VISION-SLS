@@ -1,6 +1,11 @@
-from typing import Any
+from typing import TypeAlias
 import numpy as np
 import casadi as ca
+
+# A state, an input, a disturbance or a measurement: numbers from the simulator (which may come back as a ca.DM), or
+# CasADi's MX symbols from the solver, which differentiates the result. Not SX: CasADi cannot mix it with MX.
+Vector: TypeAlias = np.ndarray | ca.DM | ca.MX
+
 
 class Model:
     """A robot: x_{k+1} = ddyn(x_k, u_k, w_k), with the input u held during the step.
@@ -26,20 +31,20 @@ class Model:
     nv: int  # sensor disturbances
     ni: int  # constraints of a step
     ni_f: int  # terminal constraints
-    G: Any
-    g: Any
-    Gf: Any
-    gf: Any
-    E: Any
-    C: Any  # y = C x without noise
-    F: Any
+    G: np.ndarray | ca.DM
+    g: np.ndarray
+    Gf: np.ndarray | ca.DM
+    gf: np.ndarray
+    E: np.ndarray
+    C: np.ndarray  # y = C x without noise
+    F: np.ndarray
     discretization_method: str = "rk4"  # or "euler"
 
-    def ode(self, x: Any, u: Any, w: Any) -> Any:
+    def ode(self, x: Vector, u: Vector, w: Vector) -> Vector:
         """Time derivative of the state."""
         raise NotImplementedError(f"{type(self).__name__} has no ode")
 
-    def ddyn(self, x: Any, u: Any, w: Any = None, h: float | None = None) -> Any:
+    def ddyn(self, x: Vector, u: Vector, w: Vector | None = None, h: float | None = None) -> Vector:
         """The state after h seconds, by default the time step dt of the model; no disturbance by default."""
         ode = self.ode
         h = self.dt if h is None else h
