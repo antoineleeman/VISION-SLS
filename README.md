@@ -90,6 +90,22 @@ Each plan and each set of rollouts comes with a record of the same name, such as
 
 `python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
 
+An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, and `ExperimentConfig.to_yaml()` writes any configuration in this form:
+
+```yaml
+scenario: parking-lot
+plan:
+  variant: ours
+  solver: {tolerance: 1.0e-4}
+rollouts:
+  count: 50
+  simulator: model
+  perception: model
+  true_model: {"E*": 2}
+```
+
+`python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml` runs it; options on the command line override the file, and a sweep takes it as the base of its grid.
+
 The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one job and meets the others through the interfaces of `interfaces.py`:
 
 | Part | Job | Knows nothing of |
