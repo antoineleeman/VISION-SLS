@@ -1,3 +1,4 @@
+from typing import Any
 import casadi as ca
 import numpy as np
 
@@ -5,9 +6,13 @@ from vision_sls.dyn.quad_10d import Quad10d
 
 
 class Quad10d_OF(Quad10d):
-    """Quadrotor measured by a learned perception: y = C x + diag(e(x)) v, with the learned noise bound e."""
+    """Quadrotor measured by a learned perception: y = C x + diag(e(x)) v, with the learned noise bound e.
 
-    def __init__(self, noise_bound=None):
+    The measurement [5] is the output of the network, a mix of position [m] and tilt angles [rad] without a unit of its
+    own.
+    """
+
+    def __init__(self, noise_bound: Any = None):
         Quad10d.__init__(self)
         self.ny = 5
         self.nv = 5
@@ -24,7 +29,7 @@ class Quad10d_OF(Quad10d):
             noise_bound = QuadrotorNoiseBound()
         self.noise_bound = noise_bound
 
-    def measurement(self, x, v):
+    def measurement(self, x: Any, v: Any) -> Any:
         e = self.get_disturbance(x, 1.)
         if isinstance(x, ca.MX):
             measurement = self.C @ x + ca.diag(e) @ v
@@ -33,5 +38,5 @@ class Quad10d_OF(Quad10d):
 
         return measurement
 
-    def get_disturbance(self, x, scale=1.0):
+    def get_disturbance(self, x: Any, scale: float = 1.0) -> Any:
         return self.noise_bound(x, scale)

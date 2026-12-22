@@ -62,6 +62,12 @@ ignore_missing_imports = true
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
+module = ["vision_sls.solver.*", "vision_sls.dyn.*", "vision_sls.control.*", "vision_sls.perception.*",
+          "vision_sls.interfaces"]
+disallow_untyped_defs = true  # every function has type annotations
+disallow_incomplete_defs = true
+
+[[tool.mypy.overrides]]
 module = "vision_sls.perception_utils.*"  # the training code, not redesigned yet
 follow_imports = "skip"
 

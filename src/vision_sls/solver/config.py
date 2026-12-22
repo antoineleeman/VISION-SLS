@@ -1,6 +1,9 @@
 """Options of the output-feedback SLS solvers."""
 
+import math
 from dataclasses import dataclass
+
+QP_SOLVERS = ("qpoases", "osqp")
 
 
 @dataclass(frozen=True)
@@ -27,9 +30,20 @@ class SolverConfig:
     verbose: bool = True
     save_it_data: bool = True
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.tube not in ("riccati", "mosek"):
             raise ValueError(f"tube must be riccati or mosek, got {self.tube!r}")
+        if self.qp_solver not in QP_SOLVERS:
+            raise ValueError(f"qp_solver must be {' or '.join(QP_SOLVERS)}, got {self.qp_solver!r}")
+        for name in ("H_reg_coef", "tolerance", "fast_tolerance", "min_backoff"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"{name} must be a finite number, got {value!r}")
+        for name in ("max_iterations", "fast_max_iterations"):
+            if isinstance(getattr(self, name), bool) or not isinstance(getattr(self, name), int):
+                raise ValueError(f"{name} must be an integer, got {getattr(self, name)!r}")
+        if self.H_reg_coef < 0:
+            raise ValueError(f"H_reg_coef must not be negative, got {self.H_reg_coef}")
         for name in ("max_iterations", "tolerance", "fast_max_iterations", "fast_tolerance", "min_backoff"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)}")

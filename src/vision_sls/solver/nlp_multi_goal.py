@@ -1,21 +1,24 @@
+from typing import Any
+
 import casadi as ca
 import numpy as np
 
 from vision_sls.solver.nlp import NLP as SingleGoalNLP
-from vision_sls.solver.ocp import OCP
+from vision_sls.solver.ocp import OCP, Obstacles
 
 
 class NLP(SingleGoalNLP):
     """One goal per time step, so the problem is built when the goals are known."""
 
-    def __init__(self, N, Q, R, m, Qf, obstacles=(), init_guess=None):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, obstacles: Obstacles = (),
+                 init_guess: Any = None):
         OCP.__init__(self, N, Q, R, m, Qf)
         self.nlp_solver_name = 'ipopt'
         self.solution = {}
         self.solver_params = {}
-        self.solver_nominal = {}
+        self.solver_nominal = None
         # Solver options
-        self.opts_ipopt = {
+        self.opts_ipopt: dict[str, Any] = {
             'ipopt.print_level': 0,  # Minimal output
             'print_time': False,  # Disable timing info
             'ipopt.sb': 'yes'  # Silent barrier
@@ -25,7 +28,7 @@ class NLP(SingleGoalNLP):
         self.init_guess = init_guess
         # self.initialize_solver(goals, obstacles)
 
-    def solve(self, x0, goals):
+    def solve(self, x0: np.ndarray, goals: np.ndarray) -> dict[str, Any]:
         self.initialize_solver(goals, self.obstacles)
 
         # y0 = self.solver_params['y0']
@@ -60,7 +63,7 @@ class NLP(SingleGoalNLP):
 
         return self.solution
 
-    def initialize_solver(self, goals, obstacles):
+    def initialize_solver(self, goals: np.ndarray, obstacles: Obstacles) -> None:  # type: ignore[override]
         """
         This method initializes the nlp solver for nominal trajectory optimization
         :return:

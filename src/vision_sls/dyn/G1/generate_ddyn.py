@@ -5,13 +5,14 @@ Linux: gcc -fPIC -shared G1_ddyn.c -o G1_ddyn.so
 macOS: clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 """
 
+from typing import Any
 import numpy as np
 import casadi as ca
 import pinocchio as pin
 import pinocchio.casadi as cpin 
 import time, os
 
-def make_rk4_dynamics(model, data, dt):
+def make_rk4_dynamics(model: Any, data: Any, dt: float) -> ca.Function:
     nq, nv = model.nq, model.nv
     nu = nv - 6
 
@@ -29,7 +30,7 @@ def make_rk4_dynamics(model, data, dt):
     # tau_full = S @ u
     # a = cpin.aba(model, cpin.Data(model), cpin.normalize(model, q), v, tau_full)
 
-    def acc(q_, v_, u_):
+    def acc(q_: Any, v_: Any, u_: Any) -> Any:
         # one-line helper returning a(q,v,u) (SX)
         return cpin.aba(model, data, cpin.normalize(model, q_), v_, S @ u_)
 

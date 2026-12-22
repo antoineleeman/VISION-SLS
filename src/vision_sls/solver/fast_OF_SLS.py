@@ -6,17 +6,27 @@ from typing import Any
 import numpy as np
 
 from vision_sls.solver.config import SolverConfig
+from vision_sls.solver.ocp import Obstacles
 from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.parallel_riccati import generate_tightening
 from vision_sls.solver.qp import QP
 from vision_sls.solver.results import Status
-from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, TubeSolver, TubeWeights, tube_cost
+from vision_sls.solver.tube import (
+    LinearSystem,
+    MosekTube,
+    RiccatiTube,
+    SystemResponse,
+    TubeSolver,
+    TubeWeights,
+    tube_cost,
+)
 from vision_sls.util.table import IterationTable
 
 
 class fast_OF_SLS(OCP_OF):
-    def __init__(self, N, Q, R, m, Qf, Q_reg=None, R_reg=None, Q_reg_f=None, *, obstacles=(),
-                 config: SolverConfig | None = None, tube: TubeSolver | None = None, **options):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
+                 R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None, *, obstacles: Obstacles = (),
+                 config: SolverConfig | None = None, tube: TubeSolver | None = None, **options: Any):
         """:param tube: how to synthesise the tube, RiccatiTube by default
         :param options: fields of SolverConfig, replacing those of config"""
         super().__init__(N, Q, R, m, Qf, Q_reg, R_reg, Q_reg_f)
@@ -34,7 +44,7 @@ class fast_OF_SLS(OCP_OF):
         self.it_data: dict[int, dict[str, Any]] = {}
         self.reset_solver_to_zeros()
 
-    def solve(self, x0, obstacles=(), primal_pos=()) -> dict[str, Any]:
+    def solve(self, x0: np.ndarray, obstacles: Obstacles = (), primal_pos: Any = ()) -> dict[str, Any]:
         """Return the last iterate. It is usable if its status is CONVERGED or MAX_ITERATIONS."""
         self.initialize_backoff()
         table = IterationTable("it (fast-SLS)", "primal", "dual", "cost") if self.verbose else None
@@ -71,7 +81,7 @@ class fast_OF_SLS(OCP_OF):
             self.reset_solver_to_zeros()
         return solution
 
-    def reset_solver_to_zeros(self):
+    def reset_solver_to_zeros(self) -> None:
         """Forget the last solution, the tightening and the costs, but keep the dynamics."""
         N, ni, ni_f = self.N, self.m.ni, self.m.ni_f
         for key in ("primal_vec", "primal_x", "primal_u", "dual_vec", "dual_mu", "dual_mu_f",
@@ -86,7 +96,7 @@ class fast_OF_SLS(OCP_OF):
         self.solver_forward.reset_q_cost_quad()
         self.solver_forward.lbg = self.nominal_lbg
 
-    def initialize_backoff(self):
+    def initialize_backoff(self) -> None:
         """Start from a tiny tightening."""
         N, m, beta = self.N, self.m, self.config.min_backoff
         self.current_iteration.update(
@@ -98,7 +108,7 @@ class fast_OF_SLS(OCP_OF):
             backoff_u=np.zeros((N, m.nu)),
         )
 
-    def forward_solve(self, x0, obstacles=()) -> Status | None:
+    def forward_solve(self, x0: np.ndarray, obstacles: Obstacles = ()) -> Status | None:
         """Solve the QP for the plan, with the current tightening. Return why it failed, if it did."""
         solution = self.solver_forward.solve(x0, obstacles)
         if not solution["success"]:
@@ -110,8 +120,9 @@ class fast_OF_SLS(OCP_OF):
         it["cost_nominal"] = solution["cost"]
         return None
 
-    def update_dynamics_list(self, new_list_A, new_list_B, new_list_E=None, new_list_g=None, c_offset_list=None,
-                             obstacles=(), primal_pos=(), loose_terminal=False):
+    def update_dynamics_list(self, new_list_A: list, new_list_B: list, new_list_E: list | None = None,
+                             new_list_g: list | None = None, c_offset_list: list | None = None,
+                             obstacles: Obstacles = (), primal_pos: Any = (), loose_terminal: bool = False) -> None:
         self.A_list = new_list_A
         self.B_list = new_list_B
         if new_list_E is not None:
@@ -124,7 +135,7 @@ class fast_OF_SLS(OCP_OF):
             self.c_offset_list = c_offset_list
             self.solver_forward.offset_constraints(np.hstack(c_offset_list), obstacles)
 
-    def update_observer_list(self, new_list_C=None, new_list_F=None):
+    def update_observer_list(self, new_list_C: list | None = None, new_list_F: list | None = None) -> None:
         if new_list_C is not None:
             self.C_list = new_list_C
         if new_list_F is not None:
@@ -133,7 +144,7 @@ class fast_OF_SLS(OCP_OF):
     def linear_system(self) -> LinearSystem:
         return LinearSystem.stack(self.A_list, self.B_list, self.C_list, self.E_list, self.F_list, self.m.G, self.m.Gf)
 
-    def evaluate_dual_eta(self):
+    def evaluate_dual_eta(self) -> None:
         """Constraint duals per noise term, the weights of the tube synthesis."""
         N, it = self.N, self.current_iteration
         sqrt_beta = np.sqrt(np.maximum(it["beta"], self.config.min_backoff))
@@ -146,12 +157,12 @@ class fast_OF_SLS(OCP_OF):
         it["eta"] = eta
         it["eta_f"] = it["dual_mu_f"] / sqrt_beta_f / 2.0
 
-    def synthesize_unconstrained_tube(self):
+    def synthesize_unconstrained_tube(self) -> SystemResponse:
         """Tube for the current dynamics if no constraint is active."""
         eta, eta_f = np.zeros((self.N, self.N, self.m.ni)), np.zeros((self.N + 1, self.m.ni_f))
         return self.tube.solve(self.linear_system(), self.weights, eta, eta_f)
 
-    def backward_solve(self):
+    def backward_solve(self) -> None:
         """Synthesise the tube for the current duals."""
         it = self.current_iteration
         it["response"] = self.tube.solve(self.linear_system(), self.weights, it["eta"], it["eta_f"])
@@ -159,7 +170,7 @@ class fast_OF_SLS(OCP_OF):
     def evaluate_tube_cost(self) -> float:
         return tube_cost(self.linear_system(), self.weights, self.current_iteration["response"])
 
-    def update_tightening(self, obstacles=(), primal_pos=()):
+    def update_tightening(self, obstacles: Obstacles = (), primal_pos: Any = ()) -> None:
         """Tighten the constraints of the QP by the size of the tube."""
         N, nx, nu, ni, ni_f = self.N, self.m.nx, self.m.nu, self.m.ni, self.m.ni_f
         it, system, Phi = self.current_iteration, self.linear_system(), self.current_iteration["response"]

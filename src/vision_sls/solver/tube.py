@@ -1,7 +1,7 @@
 """Synthesis of the tube: the closed-loop response to noise, for a linear system and fixed constraint duals."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.linalg import block_diag
@@ -23,7 +23,8 @@ class LinearSystem:
     Gf: np.ndarray  # [ni_f, nx]
 
     @classmethod
-    def stack(cls, A, B, C, E, F, G, Gf) -> "LinearSystem":
+    def stack(cls, A: np.ndarray, B: np.ndarray, C: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any,
+              Gf: Any) -> "LinearSystem":
         return cls(*map(np64_contig, (A, B, C, E, F, G, Gf)))
 
     @property
@@ -73,7 +74,8 @@ class SystemResponse:
 class TubeSolver(Protocol):
     """Backend that minimises the tube cost plus the constraint duals eta [k, j, ni] and eta_f [j, ni_f]."""
 
-    def solve(self, system: LinearSystem, weights: TubeWeights, eta: np.ndarray, eta_f: np.ndarray) -> SystemResponse: ...
+    def solve(self, system: LinearSystem, weights: TubeWeights, eta: np.ndarray,
+              eta_f: np.ndarray) -> SystemResponse: ...
 
 
 @dataclass(frozen=True)
@@ -103,7 +105,8 @@ class MosekTube:
         return SystemResponse(*response)
 
 
-def combine(system: LinearSystem, Phi_x, Phi_u, Phi_xo, Phi_yo) -> SystemResponse:
+def combine(system: LinearSystem, Phi_x: np.ndarray, Phi_u: np.ndarray, Phi_xo: np.ndarray,
+            Phi_yo: np.ndarray) -> SystemResponse:
     """Output-feedback response from the state-feedback response (Phi_x, Phi_u) and the observer one (Phi_xo, Phi_yo)."""
     N, nx, nu, ny = system.N, system.nx, system.nu, system.ny
     A_blk = block_diag(SLS.convert_list_to_blk_matrix(system.A), np.zeros((nx, nx)))

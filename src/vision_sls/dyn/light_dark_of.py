@@ -1,3 +1,4 @@
+from typing import Any
 from vision_sls.dyn.model import Model
 from vision_sls.dyn.light_dark import LightDark
 import casadi as ca
@@ -6,7 +7,9 @@ import matplotlib.pyplot as plt
 from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
 
 class LightDark_OF(LightDark):
-    def __init__(self):
+    """LightDark with a measurement [2] of its position [m], whose noise grows as 0.02 (2 - x)^2."""
+
+    def __init__(self) -> None:
         LightDark.__init__(self)
         self.ny = 2
         self.nv = 2
@@ -14,10 +17,10 @@ class LightDark_OF(LightDark):
         self.C = np.eye(self.ny)
         self.F_init = 0.1 * np.eye(self.ny) # uncertainty on initial condition
     
-    def measurement(self, x, v):
+    def measurement(self, x: Any, v: Any) -> Any:
         return ca.vertcat(x[0]+0.02*(2-x[0])**2*v[0], x[1]+0.02*(2-x[0])**2*v[1])
 
-    def plot_disturbance_map(self, ax):
+    def plot_disturbance_map(self, ax: Any) -> Any:
         a = 0.02
         x_min, x_max = -2.0, 4.0
         y_min, y_max = -2.0, 4.0
@@ -32,7 +35,7 @@ class LightDark_OF(LightDark):
         return cf
     
     @staticmethod
-    def combine_tubes(tubes_x, tubes_y):
+    def combine_tubes(tubes_x: list, tubes_y: list) -> list:
         length = len(tubes_x)
         tubes = []
         for i in range(length):

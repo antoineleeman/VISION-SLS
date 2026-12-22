@@ -1,30 +1,52 @@
+from typing import Any
 import numpy as np
 import casadi as ca
 
 class Model:
-    def __init__(self):
-        self.dt = None
-        self.nx = None
-        self.nu = None
-        self.nw = None
-        self.ni = None
-        self.ni_f = None
-        self.ode = None
-        self.discretization_method = 'rk4'  # Default to RK4, can be set to 'euler'
+    """A robot: x_{k+1} = ddyn(x_k, u_k, w_k), with the input u held during the step.
 
-    def ddyn(self, x, u, w=None, h=.05):
+    Conventions of all models, unless their own docstring says otherwise. Units are SI: m, rad, s.
+
+    - Time: a plan has states x_0 ... x_N and inputs u_0 ... u_{N-1}, dt seconds apart. The measurement available at
+      step k is that of the state before: y_k = measurement(x_{k-1}, v_k).
+    - Disturbances w (process) and v (sensor) have no unit and at most norm 1; the model scales them. In ode, the
+      process noise E w adds to the time derivative of the state: E is in state units per second, and one step moves
+      the state by about dt E w. E_init and F_init, where a model has them, scale the noise of the initial state and
+      of the first measurement, in the units of the state and the measurement.
+    - Constraints: G [x; u] <= g at steps 0 ... N-1, Gf x_N <= gf at the last one.
+    - Arrays are float64, [nx], [nu], [nw], [nv]; ode, ddyn and measurement also take CasADi expressions. They change
+      neither their arguments nor the model.
+    """
+
+    dt: float  # time step [s]
+    nx: int  # states
+    nu: int  # inputs
+    nw: int  # process disturbances
+    ny: int  # measurements
+    nv: int  # sensor disturbances
+    ni: int  # constraints of a step
+    ni_f: int  # terminal constraints
+    G: Any
+    g: Any
+    Gf: Any
+    gf: Any
+    E: Any
+    C: Any  # y = C x without noise
+    F: Any
+    discretization_method: str = "rk4"  # or "euler"
+
+    def ode(self, x: Any, u: Any, w: Any) -> Any:
+        """Time derivative of the state."""
+        raise NotImplementedError(f"{type(self).__name__} has no ode")
+
+    def ddyn(self, x: Any, u: Any, w: Any = None, h: float | None = None) -> Any:
+        """The state after h seconds, by default the time step dt of the model; no disturbance by default."""
         ode = self.ode
-        self.dt = h 
+        h = self.dt if h is None else h
         if w is None:
-            if isinstance(x, np.ndarray):
-                w = np.zeros((self.nw))
-            elif isinstance(x, ca.MX):
-                w = ca.DM.zeros(self.nw, 1)
+            w = np.zeros(self.nw) if isinstance(x, np.ndarray) else ca.DM.zeros(self.nw, 1)
 
-        # Default to RK4 if discretization_method is not set
-        discretization_method = getattr(self, 'discretization_method', 'rk4')
-
-        if discretization_method == 'euler':
+        if self.discretization_method == 'euler':
             # Euler integration: x_k+1 = x_k + h * f(x_k, u_k, w_k)
             xdot = ode(x, u, w)
             x_p = x + h * xdot
@@ -38,7 +60,7 @@ class Model:
         
         return x_p
 
-    def remove_constraints(self):
+    def remove_constraints(self) -> None:
         # todo add check on constraint existence
         m = self
 

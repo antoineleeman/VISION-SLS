@@ -1,11 +1,17 @@
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 
 from vision_sls.dyn.LTI import LTI
 from vision_sls.dyn.LTV import LTV
 
+Obstacles = Sequence[tuple[np.ndarray, float]]  # center [2] and radius of each circle, in the units of the position
+
 
 class OCP:
-    def __init__(self, N, Q, R, m, Qf, Q_reg=None, R_reg=None, Q_reg_f=None):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
+                 R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None):
         self.N = N
         self.Q = Q
         self.R = R
@@ -27,17 +33,18 @@ class OCP:
 
         self.CONV_EPS = 1e-6
 
-        self.A_list = None
-        self.B_list = None
-        self.C_list = None
-        self.c_offset_list = None
+        # of the linear dynamics, from initialize_list_dynamics
+        self.A_list: Any = None
+        self.B_list: Any = None
+        self.C_list: Any = None
+        self.c_offset_list: Any = None
 
-        self.E_list = None
-        self.F_list = None
+        self.E_list: Any = None
+        self.F_list: Any = None
 
-        self.g_list = None
+        self.g_list: Any = None
 
-    def initialize_list_dynamics(self):
+    def initialize_list_dynamics(self) -> None:
         """
         Initialize the linear dynamics. Assume time-invariant cost and constraints
         :return:
@@ -65,7 +72,8 @@ class OCP:
     #todo: not consistent: A, B should only be for linear dynamics
 
     @staticmethod
-    def riccati_step(A, B, Cx, Cu, Sk):
+    def riccati_step(A: np.ndarray, B: np.ndarray, Cx: np.ndarray, Cu: np.ndarray,
+                     Sk: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         x = B.T @ Sk
         y = A.T @ Sk
         K = -np.linalg.solve(Cu + x @ B, x @ A)
@@ -73,7 +81,8 @@ class OCP:
         return K, S
 
     @staticmethod
-    def riccati_step_cholesky(A, B, Cx, Cu, Sk):
+    def riccati_step_cholesky(A: np.ndarray, B: np.ndarray, Cx: np.ndarray, Cu: np.ndarray,
+                              Sk: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         x = B.T @ Sk
         y = A.T @ Sk
         L = np.linalg.cholesky(Cu + x @ B)

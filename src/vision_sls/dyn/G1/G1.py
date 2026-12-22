@@ -1,3 +1,4 @@
+from typing import Any
 import numpy as np
 from vision_sls.dyn.model import Model
 import casadi as ca
@@ -6,8 +7,24 @@ import os, sys
 base_path = os.path.dirname(__file__)
 
 class G1(Model):
+    """Unitree G1 humanoid with 23 joints, from Pinocchio (generate_ddyn.py), without contacts.
 
-    def __init__(self, dt=0.01):
+    State [59], configuration q [30] then velocity v [29]:
+    - q[0:3] position of the pelvis in the world frame, z up [m];
+    - q[3:7] orientation of the pelvis as a quaternion in the order x, y, z, w (scalar last, as Pinocchio and PyBullet),
+      from the pelvis frame to the world frame;
+    - q[7:30] joint angles [rad], in the order of the comments below;
+    - v[0:3] linear [m/s] and v[3:6] angular [rad/s] velocity of the pelvis, both in the pelvis frame;
+    - v[6:29] joint velocities [rad/s].
+    Input [23]: joint torques [N m], in the order of the joint angles.
+
+    The step of the compiled dynamics is fixed, COMPILED_DT. They return a unit quaternion; the process noise dt E w is
+    added after it, to every state, so that the quaternion of a simulated state is not exactly a unit one.
+    """
+
+    COMPILED_DT = 0.01  # [s], in generate_ddyn.py
+
+    def __init__(self, dt: float = COMPILED_DT):
         self.nq = 30
         self.ndq = 29
         self.nx = self.nq + self.ndq
@@ -59,11 +76,11 @@ class G1(Model):
         self.ddyn_fun = ca.external("G1_ddyn", os.path.join(base_path, lib), 
                                     {"enable_forward": True, "enable_reverse": True})
 
-    def ddyn(self, x, u, w=None, h=0.05):
+    def ddyn(self, x: Any, u: Any, w: Any = None, h: float | None = None) -> Any:
+        h = self.dt if h is None else h
+        if not np.isclose(h, self.COMPILED_DT):
+            raise ValueError(f"the G1 dynamics are compiled for steps of {self.COMPILED_DT} s, got {h}")
         if w is None:
-            if isinstance(x, np.ndarray):
-                w = np.zeros((self.nw))
-            elif isinstance(x, ca.MX):
-                w = ca.DM.zeros(self.nw, 1)
+            w = np.zeros(self.nw) if isinstance(x, np.ndarray) else ca.DM.zeros(self.nw, 1)
 
-        return self.ddyn_fun(x, u) + self.dt * self.E @ w
+        return self.ddyn_fun(x, u) + h * self.E @ w

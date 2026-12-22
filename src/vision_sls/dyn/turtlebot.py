@@ -1,10 +1,19 @@
+from typing import Any
 import numpy as np
 from vision_sls.dyn.model import Model
 import casadi as ca
 import matplotlib.pyplot as plt
 
 class Turtlebot(Model):
-    def __init__(self):
+    """TurtleBot 4, integrated with Euler steps.
+
+    State [5]: position x, y [m]; heading [rad], counterclockwise from the x axis; forward speed [m/s];
+    yaw rate [rad/s].
+    Input [2]: forward acceleration [m/s^2], yaw acceleration [rad/s^2].
+    Frame: fixed to the room; the plan of the hardware experiment starts at its origin, along x.
+    """
+
+    def __init__(self) -> None:
         self.nx = 5
         self.nu = 2
         self.dt = 0.1
@@ -30,7 +39,7 @@ class Turtlebot(Model):
         
         self.nw = self.nx
 
-    def ode(self, X, u, w):
+    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
         x, y, theta, v_lin, v_ang = ca.vertsplit(X)
         xdot = v_lin * np.cos(theta)
         ydot = v_lin * np.sin(theta)
@@ -40,11 +49,12 @@ class Turtlebot(Model):
         Xd = ca.vertcat(xdot, ydot, thetadot, vdot, wdot) + self.E @ w
         return Xd
     
-    def replace_constraints(self, x_max, x_min, u_max, u_min, x_max_f, x_min_f):
+    def replace_constraints(self, x_max: np.ndarray, x_min: np.ndarray, u_max: np.ndarray, u_min: np.ndarray,
+                            x_max_f: np.ndarray, x_min_f: np.ndarray) -> None:
         self.g = np.concatenate((x_max, u_max, -x_min, -u_min))
         self.gf = np.concatenate((x_max_f, -x_min_f))
 
-    def plot_nominal_trajectory(self, X, ax=None):
+    def plot_nominal_trajectory(self, X: np.ndarray, ax: Any = None) -> Any:
         """
         Plot the nominal trajectory in the state space.
         
@@ -66,7 +76,7 @@ class Turtlebot(Model):
         return ax
     
     @staticmethod
-    def plot_tube_as_rectangle(backoff, center, ax=None):
+    def plot_tube_as_rectangle(backoff: np.ndarray, center: np.ndarray, ax: Any = None) -> Any:
         """
         Plot bounding box as a rectangle.
         

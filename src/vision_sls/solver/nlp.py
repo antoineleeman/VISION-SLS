@@ -1,18 +1,21 @@
+from typing import Any
+
 import casadi as ca
 import numpy as np
 
-from vision_sls.solver.ocp import OCP
+from vision_sls.solver.ocp import OCP, Obstacles
 
 
 class NLP(OCP):
-    def __init__(self, N, Q, R, m, Qf, obstacles=(), init_guess=None):
+    def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, obstacles: Obstacles = (),
+                 init_guess: Any = None):
         super().__init__(N, Q, R, m, Qf)
         self.nlp_solver_name = 'ipopt'
-        self.solution = {}
-        self.solver_params = {}
-        self.solver_nominal = {}
+        self.solution: dict[str, Any] = {}
+        self.solver_params: dict[str, Any] = {}
+        self.solver_nominal: Any = None  # the CasADi solver, from initialize_solver
         # Solver options
-        self.opts_ipopt = {
+        self.opts_ipopt: dict[str, Any] = {
             'ipopt.print_level': 0,  # Minimal output
             'print_time': False,  # Disable timing info
             'ipopt.sb': 'yes'  # Silent barrier
@@ -22,7 +25,7 @@ class NLP(OCP):
 
         self.initialize_solver(obstacles)
 
-    def solve(self, x0, xG):
+    def solve(self, x0: np.ndarray, xG: np.ndarray) -> dict[str, Any]:
         if self.init_guess is not None:
             y0 = self.init_guess
         else:
@@ -49,7 +52,7 @@ class NLP(OCP):
 
         return self.solution
 
-    def _check_solver_status(self, sol):
+    def _check_solver_status(self, sol: Any) -> bool:
         """
         Check the solver status and return True if successful, False otherwise.
         """
@@ -65,12 +68,12 @@ class NLP(OCP):
                 return status in ['Solve_Succeeded', 'Solved_To_Acceptable_Level']
             
             # Fallback: check if we have a valid solution
-            return sol['x'] is not None and not ca.isnan(sol['f'])
+            return sol['x'] is not None and not np.isnan(float(sol['f']))
         except Exception:
             # If we can't get stats, assume failure
             return False
 
-    def _post_process_solution(self,sol):
+    def _post_process_solution(self,sol: Any) -> None:
         sol_vec = np.array(sol['x'])
         primal_x, primal_u, primal_vec = self._unpack_y(sol_vec)
 
@@ -80,7 +83,7 @@ class NLP(OCP):
         self.solution['dual_vec'] = np.array(sol['lam_g'])
         self.solution['cost'] = sol['f']
 
-    def _unpack_y(self, y):
+    def _unpack_y(self, y: Any) -> tuple[np.ndarray, np.ndarray, Any]:
         """
         Given the stacked vector y = [ Z[:,0]; V[:,0];  … ; Z[:,N-1]; V[:,N-1]; Z[:,N] ],
         recover Z of shape (nx, N+1) and V of shape (nu, N).
@@ -110,7 +113,7 @@ class NLP(OCP):
 
         return primal_x, primal_u, primal_vec
 
-    def initialize_solver(self, obstacles):
+    def initialize_solver(self, obstacles: Obstacles) -> None:
         """
         This method initializes the nlp solver for nominal trajectory optimization
         :return:

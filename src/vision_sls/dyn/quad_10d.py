@@ -1,16 +1,28 @@
+from typing import Any
 import numpy as np
 from vision_sls.dyn.model import Model
 import casadi as ca
 import matplotlib.pyplot as plt
 
 class Quad10d(Model):
-    def __init__(self):
+    """Quadrotor with a fixed yaw, whose inner loop follows tilt commands.
+
+    State [10]: position x, y, z [m], z up; velocity along x, y, z [m/s]; tilt angles theta_x, theta_y [rad], which
+    accelerate it along +x and +y; their rate states omega_x, omega_y [rad/s]. As both are damped, the time derivative
+    of a tilt angle is omega - 10 theta, not omega.
+    Input [3]: tilt commands for x and y, n0 = 50 rad/s^2 of angular acceleration per unit; thrust per mass [m/s^2],
+    9.81 to hover.
+    Frame: world, fixed to the scene, for positions and velocities.
+    """
+
+    def __init__(self) -> None:
         self.nx = 10
         self.nu = 3
         self.dt = 0.1
 
         self.G = ca.vertcat(np.eye(self.nx+self.nu), -np.eye(self.nx+self.nu))
-        x_max = np.array([10., 10., 10., 5., 5., 5., 2., 2., 2., 2.]) # [x, y, z, vx, vy, vz, f, phi, theta, psi]
+        # x, y, z, vx, vy, vz, theta_x, theta_y, omega_x, omega_y
+        x_max = np.array([10., 10., 10., 5., 5., 5., 2., 2., 2., 2.])
         x_min = np.array([-10., -10., 0., -5., -5., -5., -2., -2., -2., -2.])
         u_max = np.array([5., 5., 40.]) 
         u_min = np.array([-5., -5., 0.])
@@ -35,7 +47,7 @@ class Quad10d(Model):
         self.kT = 1.  # thrust per input
         self.n0 = 50.  # angular acceleration per input
 
-    def ode(self, X, u, w):
+    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
         dx = self.dx
         dvx, dvy, dvz = self.dvx, self.dvy, self.dvz
         d1, d2, d3, d4 = self.d1, self.d2, self.d3, self.d4
@@ -46,18 +58,20 @@ class Quad10d(Model):
         vx_dot = grav * ca.tan(X[6]) - dvx * X[3]
         vy_dot = grav * ca.tan(X[7]) - dvy * X[4]
         vz_dot = kT * u[2] - grav - dvz * X[5]
-        f_dot = X[8] - d1 * X[6]
-        phi_dot = X[9] - d2 * X[7]
-        theta_dot = n0 * u[0] - d3 * X[8]
-        psi_dot = n0 * u[1] - d4 * X[9]
-        Xd = ca.vertcat(x_dot, y_dot, z_dot, vx_dot, vy_dot, vz_dot, f_dot, phi_dot, theta_dot, psi_dot) + self.E @ w
+        theta_x_dot = X[8] - d1 * X[6]
+        theta_y_dot = X[9] - d2 * X[7]
+        omega_x_dot = n0 * u[0] - d3 * X[8]
+        omega_y_dot = n0 * u[1] - d4 * X[9]
+        Xd = ca.vertcat(x_dot, y_dot, z_dot, vx_dot, vy_dot, vz_dot, theta_x_dot, theta_y_dot,
+                        omega_x_dot, omega_y_dot) + self.E @ w
         return Xd
     
-    def replace_constraints(self, x_max, x_min, u_max, u_min, x_max_f, x_min_f):
+    def replace_constraints(self, x_max: np.ndarray, x_min: np.ndarray, u_max: np.ndarray, u_min: np.ndarray,
+                            x_max_f: np.ndarray, x_min_f: np.ndarray) -> None:
         self.g = np.concatenate((x_max, u_max, -x_min, -u_min))
         self.gf = np.concatenate((x_max_f, -x_min_f))
 
-    def plot_nominal_trajectory(self, X, ax=None):
+    def plot_nominal_trajectory(self, X: np.ndarray, ax: Any = None) -> Any:
         """
         Plot the nominal trajectory in the state space.
         
@@ -85,7 +99,7 @@ class Quad10d(Model):
         return ax
     
     @staticmethod
-    def plot_tube_as_rectangle(backoff, center, ax=None):
+    def plot_tube_as_rectangle(backoff: np.ndarray, center: np.ndarray, ax: Any = None) -> Any:
         """
         Plot bounding box as a rectangle.
         

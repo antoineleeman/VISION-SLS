@@ -1,3 +1,4 @@
+from typing import Any
 from vision_sls.dyn.model import Model
 import casadi as ca
 import numpy as np
@@ -5,7 +6,12 @@ import matplotlib.pyplot as plt
 
 
 class LightDark(Model):
-    def __init__(self):
+    """A point in the plane that measures its position best near x = 2, see LightDark_OF.
+
+    State [2]: position x, y [m]. Input [2]: velocity along x, y [m/s].
+    """
+
+    def __init__(self) -> None:
         self.nx = 2
         self.nu = 2
         self.dt = 0.2
@@ -27,16 +33,17 @@ class LightDark(Model):
         self.noise = 0.05  # process noise per unit disturbance
         self.nw = self.nx
 
-    def ode(self, X, u, w):
+    def ode(self, X: np.ndarray, u: Any, w: Any) -> Any:
         x1, x2 = ca.vertsplit(X)
 
         return ca.vertcat(u[0]+self.noise*w[0], u[1]+self.noise*w[1])
 
-    def replace_constraints(self, x_max, x_min, u_max, u_min, x_max_f, x_min_f):
+    def replace_constraints(self, x_max: np.ndarray, x_min: np.ndarray, u_max: np.ndarray, u_min: np.ndarray,
+                            x_max_f: np.ndarray, x_min_f: np.ndarray) -> None:
         self.g = np.hstack((x_max, u_max, -x_min, -u_min))
         self.gf = np.hstack((x_max_f, -x_min_f))
     
-    def plot_nominal_trajectory(self, X, ax=None):
+    def plot_nominal_trajectory(self, X: np.ndarray, ax: Any = None) -> Any:
         """
         Plot the nominal trajectory in the state space.
         
@@ -77,7 +84,7 @@ class LightDark(Model):
         return ax
 
     @staticmethod
-    def get_tubes_x(Phi_x, density=100):
+    def get_tubes_x(Phi_x: np.ndarray, density: int = 100) -> list:
         """
         Get tubes for state variables using ellipsoid approximation.
         
@@ -96,7 +103,7 @@ class LightDark(Model):
         return tubes
 
     @staticmethod
-    def plot_tube(tube, ax=None):
+    def plot_tube(tube: np.ndarray, ax: Any = None) -> Any:
         """
         Plot a single tube (ellipsoid) on the given axis.
         
@@ -125,7 +132,7 @@ class LightDark(Model):
         return ax
 
     @staticmethod
-    def plot_tube_as_rectangle(backoff, center, ax=None):
+    def plot_tube_as_rectangle(backoff: np.ndarray, center: np.ndarray, ax: Any = None) -> Any:
         """
         Plot bounding box as a rectangle.
         

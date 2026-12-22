@@ -1,19 +1,22 @@
+from typing import Any
 from vision_sls.dyn.model import Model
 import numpy as np
 # import control
 
 class LTI(Model):
-    def __init__(self):
+    """x_{k+1} = A x_k + B u_k. E scales the noise of a step directly, not of a time derivative."""
+
+    def __init__(self) -> None:
         super().__init__()
-        self.A = None
-        self.B = None
+        self.A: Any = None
+        self.B: Any = None
         self.E = None
         self.Kf = None
 
-    def ddyn(self, x, u, k):
+    def ddyn(self, x: Any, u: Any, k: int) -> Any:  # type: ignore[override]  # k: the step, not used
         return self.A @ x + self.B @ u
 
-    def assign_dimensions(self):
+    def assign_dimensions(self) -> None:
         self.nx = self.A.shape[0]
         self.nu = self.B.shape[1]
         self.nw = self.E.shape[1]
@@ -21,7 +24,7 @@ class LTI(Model):
         self.ni = self.G.shape[0]
         self.ni_f = self.Gf.shape[0]
 
-    def build_G_constraints(self, Hx, hx, Hu, hu):
+    def build_G_constraints(self, Hx: np.ndarray, hx: np.ndarray, Hu: np.ndarray, hu: np.ndarray) -> None:
         self.G = np.block([
             [Hx, np.zeros((Hx.shape[0], Hu.shape[1]))],
             [np.zeros((Hu.shape[0], Hx.shape[1])), Hu]

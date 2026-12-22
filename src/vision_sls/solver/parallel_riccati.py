@@ -1,17 +1,20 @@
 
+from collections.abc import Callable
+from typing import Any
+
 import casadi as ca
 import numpy as np
 from numba import njit, prange
 
 fast_math = True
 
-def np64_contig(x):
+def np64_contig(x: Any) -> Any:
     # Scalars
     if np.isscalar(x):
-        return np.float64(x)
+        return np.float64(x)  # type: ignore[arg-type]
 
     # CasADi matrices
-    if isinstance(x, (ca.DM, ca.SX, ca.MX)):
+    if isinstance(x, ca.DM):
         return np.ascontiguousarray(x.full(), dtype=np.float64)
 
     # NumPy arrays
@@ -28,12 +31,13 @@ def np64_contig(x):
 
     raise TypeError(f"Unsupported type for numba boundary: {type(x)}")
 
-def kernel(function, parallel):
+def kernel(function: Any, parallel: bool) -> Callable:
     """The compiled function, or the same code as plain Python."""
     return function if parallel else function.py_func
 
 @njit(cache=True, fastmath=fast_math)
-def riccati_step(A, B, Cx, Cu, Sk):
+def riccati_step(A: np.ndarray, B: np.ndarray, Cx: np.ndarray, Cu: np.ndarray,
+                 Sk: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     x = B.T @ Sk
     y = A.T @ Sk
     K = -np.linalg.solve(Cu + x @ B, x @ A)
@@ -41,12 +45,14 @@ def riccati_step(A, B, Cx, Cu, Sk):
     return K, S
 
 @njit(cache=True, fastmath=fast_math)
-def quad_form_diag(G, eta_vec):
+def quad_form_diag(G: Any, eta_vec: np.ndarray) -> Any:
     weighted = G * eta_vec[:, None]
     return G.T @ weighted
 
 @njit(cache=True, parallel=True, fastmath=fast_math)
-def get_state_feedback(K_feedback, S_feedback, N, A, B, eta, eta_f, G, G_f, nx, Q_reg, R_reg, Q_reg_f):
+def get_state_feedback(K_feedback: np.ndarray, S_feedback: np.ndarray, N: int, A: np.ndarray, B: np.ndarray,
+                       eta: np.ndarray, eta_f: np.ndarray, G: Any, G_f: np.ndarray, nx: int, Q_reg: np.ndarray,
+                       R_reg: np.ndarray, Q_reg_f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     for jj in prange(N + 1):
         Cost_f = quad_form_diag(G_f, eta_f[jj])
         S_feedback[N, jj, :, :] = Q_reg_f + Cost_f
@@ -62,7 +68,8 @@ def get_state_feedback(K_feedback, S_feedback, N, A, B, eta, eta_f, G, G_f, nx, 
     return K_feedback, S_feedback
 
 @njit(cache=True, parallel=True, fastmath=fast_math)
-def state_forward_propagate(Phi_x_f, Phi_u_f, K_feedback, A, B, N, I):
+def state_forward_propagate(Phi_x_f: np.ndarray, Phi_u_f: np.ndarray, K_feedback: np.ndarray, A: np.ndarray,
+                            B: np.ndarray, N: int, I: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     for jj in prange(N + 1):
         Phi_x_f[jj, jj, :, :] = I
         for kk in range(jj, N):
@@ -74,7 +81,9 @@ def state_forward_propagate(Phi_x_f, Phi_u_f, K_feedback, A, B, N, I):
 
     return Phi_x_f, Phi_u_f
 
-def generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta_x, eta_x_f, G, Gf, parallel=True):
+def generate_state_Phi(N: int, nx: int, nu: int, A: np.ndarray, B: np.ndarray, Q_reg: np.ndarray, R_reg: np.ndarray,
+                       Q_reg_f: np.ndarray, eta_x: np.ndarray, eta_x_f: np.ndarray, G: Any, Gf: Any,
+                       parallel: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     S_feedback_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     K_feedback_par = np.ascontiguousarray(np.zeros((N, N + 1, nu, nx)))
     
@@ -94,7 +103,8 @@ def generate_state_Phi(N, nx, nu, A, B, Q_reg, R_reg, Q_reg_f, eta_x, eta_x_f, G
     return Phi_x_f_par, Phi_u_f_par, K_feedback_par, S_feedback_par
 
 @njit(cache=True, parallel=True, fastmath=fast_math)
-def generate_observer_feedback(L_obs, S_obs, N, A, C, E, F):
+def generate_observer_feedback(L_obs: np.ndarray, S_obs: np.ndarray, N: int, A: np.ndarray, C: np.ndarray,
+                               E: np.ndarray, F: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     E0Et = E[0] @ E[0].T
     for jj in prange(N + 1):
         S_obs[jj, 0] = E0Et 
@@ -107,7 +117,8 @@ def generate_observer_feedback(L_obs, S_obs, N, A, C, E, F):
     return L_obs, S_obs
 
 @njit(cache=True, parallel=True, fastmath=fast_math)
-def observer_forward_propagate(Phi_x_o, Phi_y_o, L_obs, A, C, N, I):
+def observer_forward_propagate(Phi_x_o: np.ndarray, Phi_y_o: np.ndarray, L_obs: np.ndarray, A: np.ndarray,
+                               C: np.ndarray, N: int, I: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     for jj in prange(N + 1):
         Phi_x_o[jj, jj] = I
         for kk in range(jj, 0, -1):
@@ -117,7 +128,8 @@ def observer_forward_propagate(Phi_x_o, Phi_y_o, L_obs, A, C, N, I):
 
     return Phi_x_o, Phi_y_o
 
-def generate_observer_Phi(N, nx, ny, A, C, E, F, parallel=True):
+def generate_observer_Phi(N: int, nx: int, ny: int, A: np.ndarray, C: np.ndarray, E: np.ndarray, F: np.ndarray,
+                          parallel: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     Phi_y_o_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, ny)))
     Phi_x_o_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     S_obs_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
@@ -129,14 +141,15 @@ def generate_observer_Phi(N, nx, ny, A, C, E, F, parallel=True):
 
     return Phi_x_o_par, Phi_y_o_par, L_obs_par, S_obs_par
 
-def comp_seq_par(N, seq1, par1, seq2, par2):
+def comp_seq_par(N: int, seq1: Any, par1: Any, seq2: Any, par2: Any) -> None:
     for jj in range(N):
         for kk in range(jj+1):
             assert np.allclose(seq1[jj,kk], par1[jj,kk], atol=1e-5)
             assert np.allclose(seq2[jj,kk], par2[jj,kk], atol=1e-5)
 
 @njit(cache=True, parallel=True, fastmath=fast_math)
-def scan_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf):
+def scan_tightening(N: int, ni: int, ni_f: int, Phi_xx: np.ndarray, Phi_ux: np.ndarray, Phi_xy: np.ndarray,
+                    Phi_uy: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any, Gf: Any) -> tuple[np.ndarray, ...]:
     # initialize the backoff
     beta = np.zeros((N, N, ni))  # backoff
     beta_f = np.zeros((N + 1, ni_f))
@@ -179,7 +192,9 @@ def scan_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf):
     return beta, beta_f, sqrt_beta, sqrt_beta_f, \
             sqrt_beta_x, sqrt_beta_x_f, sqrt_beta_y, sqrt_beta_y_f
 
-def generate_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf, parallel=True):
+def generate_tightening(N: int, ni: int, ni_f: int, Phi_xx: np.ndarray, Phi_ux: np.ndarray, Phi_xy: np.ndarray,
+                        Phi_uy: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any, Gf: Any,
+                        parallel: bool = True) -> tuple[np.ndarray, ...]:
     Phi_xx_np = np64_contig(Phi_xx)
     Phi_ux_np = np64_contig(Phi_ux)
     Phi_xy_np = np64_contig(Phi_xy)
@@ -187,7 +202,7 @@ def generate_tightening(N, ni, ni_f, Phi_xx, Phi_ux, Phi_xy, Phi_uy, E, F, G, Gf
     
     return kernel(scan_tightening, parallel)(N, ni, ni_f, Phi_xx_np, Phi_ux_np, Phi_xy_np, Phi_uy_np, E, F, G, Gf)
 
-def warmup():
+def warmup() -> None:
     """
     compile the parallel function
     """
