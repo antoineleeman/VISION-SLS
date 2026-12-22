@@ -4,6 +4,7 @@ build/
 dist/
 .venv/
 .pytest_cache/
+.hypothesis/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
