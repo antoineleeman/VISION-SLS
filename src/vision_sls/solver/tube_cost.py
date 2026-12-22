@@ -12,19 +12,21 @@ class TubeCostModel:
     """Gradient and Hessian of the tube cost with respect to the plan, for a fixed response.
 
     :param delayed_noise: noise j of the sensor comes from the state before, as in Linearizer.along, not from state j
+    :param delayed_process_noise: noise j of the process comes from the step before, as in Linearizer.along
     :param convex: drop the negative curvature of the Hessian"""
 
     MIN_CURVATURE = 0.01
 
     def __init__(self, m: Any, N: int, weights: TubeWeights, E_fun: ca.Function, F_fun: ca.Function, *,
-                 delayed_noise: bool = True, convex: bool = True):
+                 delayed_noise: bool = True, delayed_process_noise: bool = True, convex: bool = True):
         self.convex = convex
         nx, nu, times = m.nx, m.nu, range(N + 1)
         self.stages = [slice(k * (nx + nu), k * (nx + nu) + (nx + nu if k < N else nx)) for k in times]
         plan = ca.SX.sym("plan", nx * (N + 1) + nu * N + m.ni_f)
         x = [plan[k * (nx + nu):k * (nx + nu) + nx] for k in times]
         u = [plan[k * (nx + nu) + nx:(k + 1) * (nx + nu)] for k in range(N)] + [ca.DM.zeros(nu, 1)]
-        E = [E_fun(x[k], u[k]) for k in times]
+        E_steps = [max(k - 1, 0) if delayed_process_noise else k for k in times]
+        E = [E_fun(x[k], u[k]) for k in E_steps]
         F = [F_fun(x[max(k - 1, 0)] if delayed_noise else x[k]) for k in times]
 
         Phi_xx, Phi_ux, Phi_xy, Phi_uy = (

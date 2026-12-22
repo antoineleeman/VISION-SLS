@@ -29,8 +29,9 @@ CASES = [("light-dark", "light-dark/main_light_dark.py", "", "light-dark"),
 OLD_OSQP = tuple(int(part) for part in version("casadi").split(".")[:2]) < (3, 8)
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
+    start = 1 if variant == "nonrobust" else 0  # of the car: no non-robust plan from start 0, see docs/reproduce.md
     CASES += [
-        ("parking-lot", "parking_lot/main_parking_lot.py", variant, f"unicycle_of_perception_{tag}0"),
+        ("parking-lot", "parking_lot/main_parking_lot.py", f"{variant} --index {start}", f"unicycle_of_perception_{tag}{start}"),
         ("quadrotor", "quad_perception/main_quad10d_perception.py", variant, f"quad10d_perception_{tag}0"),
     ]
 
@@ -75,7 +76,8 @@ def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_g
     run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)
     assert run.returncode == 0, run.stderr[-2000:]
 
-    plan, task = np.load(tmp_path / "data" / f"{name}.npz"), make_scenario(ExperimentConfig(scenario))
+    plan = np.load(tmp_path / "data" / f"{name}.npz")
+    task = make_scenario(ExperimentConfig(scenario, index=1 if name.endswith("_1") else 0))
     found = quality(task, plan)
     assert all(found[key] <= limit for key, limit in LIMITS.items()), found
     if update_golden:

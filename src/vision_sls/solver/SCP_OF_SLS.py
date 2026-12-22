@@ -39,7 +39,7 @@ class SCP_OF_SLS(OCP_OF):
 
         initializer = NLP_multi if self.config.multi_goal else NLP
         self.nominal_trajectory_solver = initializer(N, Q, R, m, Qf, obstacles, init_guess)
-        self.linearizer = Linearizer(m)
+        self.linearizer = Linearizer(m, delayed_process_noise=self.config.delayed_process_noise)
         self.fast_SLS_solver = fast_OF_SLS(N, Q, R, LTV_OF(m, N), Qf, self.Q_reg, self.R_reg, self.Q_reg_f,
                                            obstacles=obstacles, config=self.config, tube=tube)
         self.H_mat = self.fast_SLS_solver.solver_forward.H_mat
@@ -47,6 +47,7 @@ class SCP_OF_SLS(OCP_OF):
         if not self.config.certainty_equivalent:
             self.tube_cost_model = TubeCostModel(m, N, self.fast_SLS_solver.weights, self.linearizer.E_fun,
                                                  self.linearizer.F_fun, delayed_noise=self.config.delayed_noise,
+                                                 delayed_process_noise=self.config.delayed_process_noise,
                                                  convex=self.config.convex_tube_cost)
         self.reset()
 

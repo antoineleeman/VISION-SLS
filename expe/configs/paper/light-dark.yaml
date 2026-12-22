@@ -5,6 +5,7 @@ plan:
   variant: ours  # or CE, nonrobust
   index: 0  # start, 0 to 14
   solver:
+    delayed_process_noise: false  # process noise in the tube: at the state that it leads to
     delayed_noise: false  # sensor noise in the gradient of the tube cost: at the same step
     convex_tube_cost: false  # Hessian of the tube cost: as it is
     qp_solver: osqp

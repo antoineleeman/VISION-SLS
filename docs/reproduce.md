@@ -18,6 +18,7 @@ The solver changed after the paper. `expe/configs` has both settings for each ex
 
 | Setting | `paper/*.yaml` | `revised/*.yaml`, the default |
 | --- | --- | --- |
+| `delayed_process_noise`: process noise of a step, in the tube and its cost | at the state that it leads to | at the state that it comes from |
 | `delayed_noise`: sensor noise in the gradient of the tube cost | at the same step | one step before, as in the tube itself |
 | `convex_tube_cost`: Hessian of the tube cost | as it is | without its negative curvature |
 | `qp_solver` | OSQP | qpOASES, exact |
@@ -38,7 +39,7 @@ Success and constraint-violation rates over the 15 starts of Table I:
 | CE | 90.13% / 9.87% | 90.13% / 9.87% | 90.13% / 9.87% |
 | NR | 87.73% / 12.27% | 87.73% / 12.27% | 92.93% / 7.07% |
 
-The rows of the 4D car and the quadrotor have not been rerun yet with the camera. With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 7 for NR: its averages would leave out the others.
+The rows of the 4D car and the quadrotor have not been rerun yet with the camera. With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 5 for NR: its averages would leave out the others.
 
 ## Figures and tables
 
@@ -49,7 +50,7 @@ Each experiment has a folder in `expe`; run its scripts from there. A planner sc
 | Fig. 1 (a, b) | humanoid | `expe/humanoid`: `python main_G1_of.py`, `python run_G1.py`, `python plot_rollout.py` | hours |
 | Fig. 1 (c–e) | TurtleBot | `expe/hardware`: `python turtlebot_plan.py`, then the robot, then `python plot_rollout.py` | seconds |
 | Fig. 3 | light-dark | `expe/light-dark`: `python main_light_dark.py`, `python plot.py`, `python plot_scaling.py` | seconds |
-| Fig. 4 | 4D car | `expe/parking_lot`: `python main_parking_lot.py` for each variant, `python run_parking_lot_dino.py` for `ours` and `nonrobust`, `python plot.py` | minutes |
+| Fig. 4 | 4D car | `expe/parking_lot`: `python main_parking_lot.py` for each variant (`nonrobust` with the paper settings, see below), `python run_parking_lot_dino.py` for `ours` and `nonrobust`, `python plot.py` | minutes |
 | Fig. 5 | quadrotor | `expe/quad_perception`: `python main_quad10d_perception.py` for each variant, `python run_quad_dino.py` for `ours` and `nonrobust`, `python plot_with_baselines.py` | minutes |
 | Table I | all four | the sweeps below | hours |
 | Table II | 4D car | `expe/parking_lot`: `python train_error_bound.py`, `python verify_perception.py` | |
@@ -58,7 +59,8 @@ For example, Fig. 4:
 
 ```
 cd expe/parking_lot
-for variant in ours CE nonrobust; do python main_parking_lot.py $variant; done
+for variant in ours CE; do python main_parking_lot.py $variant; done
+python main_parking_lot.py nonrobust --config ../configs/paper/parking-lot.yaml   # the revised solver finds no plan here
 python run_parking_lot_dino.py ours 50
 python run_parking_lot_dino.py nonrobust 50
 python plot.py                                    # imgs/parking_lot_full.png
