@@ -42,6 +42,30 @@ def test_noise_free_measurement_is_linear(model):
     np.testing.assert_allclose(y, np.asarray(model.C) @ x, atol=1e-12)
 
 
+def test_car_in_a_straight_line():
+    """Constant acceleration along the heading: the integrator is exact."""
+    model, dt, heading, speed, acceleration = Unicycle(), 0.15, 0.3, 1.0, 0.8
+    x = np.ravel(model.ddyn(np.array([1.0, 2.0, heading, speed]), np.array([0.0, acceleration]), h=dt))
+    distance = speed * dt + acceleration * dt**2 / 2
+    expected = [1 + distance * np.cos(heading), 2 + distance * np.sin(heading), heading, speed + acceleration * dt]
+    np.testing.assert_allclose(x, expected, atol=1e-14)
+
+
+def test_car_in_a_circle():
+    model, dt, speed, rate = Unicycle(), 0.15, 1.0, np.pi / 4
+    x = np.ravel(model.ddyn(np.array([0.0, 0.0, 0.0, speed]), np.array([rate, 0.0]), h=dt))
+    radius, angle = speed / rate, rate * dt
+    np.testing.assert_allclose(x, [radius * np.sin(angle), radius * (1 - np.cos(angle)), angle, speed], atol=1e-7)
+
+
+def test_turtlebot_makes_euler_steps():
+    """With the speed at the start of the step, as when the plan of the hardware runs was made."""
+    model, dt = Turtlebot_OF(), 0.2
+    x = np.ravel(model.ddyn(np.array([1.0, 2.0, 0.3, 0.4, 0.5]), np.array([0.1, 0.2]), h=dt))
+    expected = [1 + dt * 0.4 * np.cos(0.3), 2 + dt * 0.4 * np.sin(0.3), 0.3 + dt * 0.5, 0.4 + dt * 0.1, 0.5 + dt * 0.2]
+    np.testing.assert_allclose(x, expected, atol=1e-14)
+
+
 def test_a_step_does_not_change_the_model():
     model = Unicycle()
     x, u, w, dt = np.array([0.0, 0.0, 0.3, 1.0]), np.zeros(model.nu), np.zeros(model.nw), model.dt

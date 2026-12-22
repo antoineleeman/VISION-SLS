@@ -84,6 +84,7 @@ def test_backend_is_replaceable():
     np.testing.assert_array_equal(sol.primal_x, solve(True)[1].primal_x)
 
 
+@pytest.mark.slow  # minutes
 def test_mosek_matches_riccati():
     if not any(path.is_file() for path in MOSEK_LICENCES):
         pytest.skip("no MOSEK licence")
