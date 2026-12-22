@@ -1,0 +1,58 @@
+"""The trained networks and the noise that the planners assume, on the DINOv2 features of images that are in the repository."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+DotMap = pytest.importorskip("dotmap").DotMap
+
+from vision_sls.dyn.turtlebot_of import Turtlebot_OF  # noqa: E402
+from vision_sls.dyn.unicycle_of_perception import Unicycle_OF  # noqa: E402
+from vision_sls.experiments.scenarios import PARKING_OFFSET  # noqa: E402
+from vision_sls.perception.bounds import QuadrotorNoiseBound  # noqa: E402
+from vision_sls.perception_utils import networks  # noqa: E402
+
+EXPE = Path(__file__).parents[1] / "expe"
+CAR_IMAGES = "parking_lot/data/unicycle_10000_512small_03width_background4_075w_3pi4_op097_dino_1536_states_large_val.pt"
+
+
+def load(path):
+    return torch.load(EXPE / path, map_location="cpu")
+
+
+def test_car_network_stays_within_its_noise_bound(monkeypatch):
+    """On 5000 images that the network was not trained on. The bound was fitted to hold for 97% of the images, for the
+    largest component of the error."""
+    for package in ("torchvision", "params_proto"):
+        pytest.importorskip(package)
+    from vision_sls.perception import dino
+
+    monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: torch.nn.ModuleDict({"patch_embed": torch.nn.Identity()}))
+    m, (poses, features) = Unicycle_OF(), load(CAR_IMAGES)
+    perception = dino.DinoPerception.parking_lot(EXPE / "parking_lot", m.C, PARKING_OFFSET, device="cpu")
+    with torch.no_grad():
+        measured = perception.head(features).numpy() - perception.bias
+    x = np.column_stack([poses.numpy(), np.zeros(len(poses))]) - PARKING_OFFSET  # in the planner's coordinates
+    error, bound = np.abs(measured - x @ m.C.T).max(axis=1), np.asarray(m.get_disturbance(x.T))
+    assert np.mean(error <= bound) >= 0.97
+    assert np.median(bound) < 0.15  # and the bound is not loose: the car sees its position to about 10 cm
+
+
+@pytest.mark.parametrize("checkpoint", ["turtlebot_train.pt", "turtlebot_val.pt"])
+def test_turtlebot_network_stays_within_the_assumed_noise(checkpoint):
+    """On the images of the hardware experiment; most of them were used for training."""
+    weights, (poses, features) = load(f"hardware/checkpoints/{checkpoint}"), load("hardware/dataset/data.pt")
+    network = networks.SupervisedDinoObservability(DotMap(z_dim=1024, y_red_dim=3, x_dim=3))
+    network.load_state_dict(weights)
+    m = Turtlebot_OF()
+    with torch.no_grad():
+        error = network(features).numpy() - poses.numpy() @ m.C[:, :3].T
+    assert np.mean(np.linalg.norm(error, axis=1) <= m.F[0, 0]) >= 0.99
+
+
+def test_quadrotor_bound_is_that_of_its_network():
+    fitted = load("quad_perception/data/theta_lp_large_new2_val.pt").detach().numpy()
+    np.testing.assert_array_equal(QuadrotorNoiseBound().theta_poly, fitted)
+
