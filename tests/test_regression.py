@@ -23,7 +23,9 @@ OLD_OSQP = tuple(int(part) for part in version("casadi").split(".")[:2]) < (3, 8
 for variant in ("ours", "CE", "nonrobust"):
     tag = "" if variant == "ours" else f"{variant}_"
     CASES += [
-        ("parking_lot/main_parking_lot.py", variant, f"unicycle_of_perception_{tag}0"),
+        # the solver finds no non-robust plan of the car from start 0, see docs/reproduce.md
+        ("parking_lot/main_parking_lot.py", *((variant, f"unicycle_of_perception_{tag}0") if variant != "nonrobust" else
+                                              ("nonrobust --index 1", "unicycle_of_perception_nonrobust_1"))),
         ("quad_perception/main_quad10d_perception.py", variant, f"quad10d_perception_{tag}0"),
     ]
 
