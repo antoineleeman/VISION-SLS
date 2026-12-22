@@ -18,7 +18,7 @@ class NLP(SingleGoalNLP):
         self.solver_params = {}
         self.solver_nominal = None
         # Solver options
-        self.opts_ipopt = {
+        self.opts_ipopt: dict[str, Any] = {
             'ipopt.print_level': 0,  # Minimal output
             'print_time': False,  # Disable timing info
             'ipopt.sb': 'yes'  # Silent barrier

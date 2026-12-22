@@ -167,8 +167,7 @@ class QP(OCP):
                 A_mat[r, x_off(t) + 1] = 1.0
                 r += 1
         
-        A_mat = ca.DM(A_mat)
-        return A_mat
+        return ca.DM(A_mat)
 
     def initialize_solver(self, obstacles: Obstacles = ()) -> Any:
         """
@@ -223,12 +222,8 @@ class QP(OCP):
         self.reset_q_cost_quad()
 
         # initialize the cost matrices
-        Q = ca.DM(self.Q)
-        R = ca.DM(self.R)
-        Qf = ca.DM(self.Qf)
-
-        S_cost = block_diag(Q, R)
-        H_mat = block_diag(ca.kron(ca.DM.eye(self.N), S_cost), Qf, ca.DM.zeros(ni_f, ni_f))
+        S_cost = block_diag(ca.DM(self.Q), ca.DM(self.R))
+        H_mat = block_diag(ca.kron(ca.DM.eye(self.N), S_cost), ca.DM(self.Qf), ca.DM.zeros(ni_f, ni_f))
         H_mat = ca.DM(H_mat)
         self.H_mat = H_mat
         
@@ -280,8 +275,7 @@ class QP(OCP):
                 A_mat[r, x_off(t)+1] = -(primal_pos[1,t]-center[1]) / dist
                 r += 1
         
-        A_mat = ca.DM(A_mat)
-        return A_mat
+        return ca.DM(A_mat)
 
     def initialize_dynamics_and_cost_forward_solver(self, obstacles: Obstacles = (), primal_pos: Any = (),
                                                     loose_terminal: bool = False) -> None:

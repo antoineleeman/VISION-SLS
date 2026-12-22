@@ -14,7 +14,7 @@ def np64_contig(x: Any) -> Any:
         return np.float64(x)  # type: ignore[arg-type]
 
     # CasADi matrices
-    if isinstance(x, (ca.DM, ca.SX, ca.MX)):
+    if isinstance(x, ca.DM):
         return np.ascontiguousarray(x.full(), dtype=np.float64)
 
     # NumPy arrays

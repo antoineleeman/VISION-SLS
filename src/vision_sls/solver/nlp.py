@@ -15,7 +15,7 @@ class NLP(OCP):
         self.solver_params: dict[str, Any] = {}
         self.solver_nominal: Any = None  # the CasADi solver, from initialize_solver
         # Solver options
-        self.opts_ipopt = {
+        self.opts_ipopt: dict[str, Any] = {
             'ipopt.print_level': 0,  # Minimal output
             'print_time': False,  # Disable timing info
             'ipopt.sb': 'yes'  # Silent barrier
@@ -68,7 +68,7 @@ class NLP(OCP):
                 return status in ['Solve_Succeeded', 'Solved_To_Acceptable_Level']
             
             # Fallback: check if we have a valid solution
-            return sol['x'] is not None and not ca.isnan(sol['f'])
+            return sol['x'] is not None and not np.isnan(float(sol['f']))
         except Exception:
             # If we can't get stats, assume failure
             return False
