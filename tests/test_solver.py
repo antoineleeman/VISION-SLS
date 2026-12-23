@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -7,12 +8,22 @@ from scipy.linalg import block_diag
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+from vision_sls.experiments import ExperimentConfig
+from vision_sls.experiments.scenarios import make_scenario
 from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.linearization import Linearizer
 from vision_sls.solver.parallel_riccati import warmup
 from vision_sls.solver.results import Status
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
-from vision_sls.solver.tube import LinearSystem, MosekTube, RiccatiTube, SystemResponse, TubeWeights, tube_cost
+from vision_sls.solver.tube import (
+    LinearSystem,
+    MosekTube,
+    RiccatiTube,
+    SystemResponse,
+    TubeError,
+    TubeWeights,
+    tube_cost,
+)
 from vision_sls.solver.tube_cost import TubeCostModel
 
 MOSEK_LICENCES = [Path(os.environ.get("MOSEKLM_LICENSE_FILE", "")), Path.home() / "mosek" / "mosek.lic"]
@@ -110,7 +121,7 @@ def test_iteration_limit_is_reported():
 def test_infeasible_start_is_reported():
     sol = make_solver()[1].solve(np.array([1e3, 1e3]))
     assert sol.status is Status.NO_INITIAL_TRAJECTORY
-    assert not sol["success"]
+    assert not sol["success"] and "Infeasible" in sol.reason
     assert "primal_x" not in sol
 
 
@@ -230,7 +241,7 @@ def test_infeasible_qp_is_told_from_solver_failure(qp_solver, monkeypatch):
     qp.ubg = np.array(qp.ubg).ravel() - 1e3 * inequalities
     result = qp.solve(np.zeros(2))
     assert not result["success"]
-    assert result["infeasible"] or qp_solver == "osqp"  # older OSQP versions only run out of iterations
+    assert result["status"] is Status.INFEASIBLE or qp_solver == "osqp"  # older OSQP versions only run out of iterations
 
     class GivesUp:
         def __call__(self, **problem):
@@ -243,7 +254,7 @@ def test_infeasible_qp_is_told_from_solver_failure(qp_solver, monkeypatch):
     solver.reset()
     sol = solver.solve(X0)
     assert sol.status is Status.QP_FAILED
-    assert not sol.success
+    assert not sol.success and "maximum iterations reached" in sol.reason
 
 
 @pytest.mark.parametrize("name", ["A_list", "g_list", "E_list", "F_list"])
@@ -257,4 +268,79 @@ def test_nan_is_a_failure_not_an_infeasible_problem(name, monkeypatch):
         return lists
 
     monkeypatch.setattr(solver.linearizer, "along", broken)
-    assert solver.solve(X0).status is Status.QP_FAILED
+    assert solver.solve(X0).status is Status.NUMERICAL_FAILURE
+
+
+def test_without_its_tube_a_plan_has_not_converged():
+    """The plan settles, but fast-SLS has no iteration left to make the tube that belongs to it."""
+    sol = make_solver(fast_max_iterations=1, max_iterations=30)[1].solve(X0)
+    assert sol.status is Status.MAX_ITERATIONS and sol.success
+    assert not sol.tube_converged and not sol.feasible
+
+
+def test_a_converged_plan_can_be_infeasible():
+    """The CE plan of light-dark in the paper: it settles while the terminal constraints are loose, and its tube is
+    larger than the goal."""
+    scenario = make_scenario(config := ExperimentConfig("light-dark", variant="CE"))
+    sol = scenario.make_solver(config).solve(scenario.x0, scenario.xG)
+    assert sol.converged and sol.tube_converged and not sol.feasible
+    assert sol.max_constraint_violation == pytest.approx(0.0701, abs=1e-4)
+    assert np.all(sol.backoff_f > np.ravel(scenario.model.gf))
+
+
+class BrokenTube(RiccatiTube):
+    """Fails at one of its calls: the first one is before the first QP."""
+
+    def __init__(self, failure, call, parallel=True):
+        super().__init__(parallel)
+        object.__setattr__(self, "failure", failure)
+        object.__setattr__(self, "left", [call])
+
+    def solve(self, system, weights, eta, eta_f):
+        self.left[0] -= 1
+        if self.left[0]:
+            return super().solve(system, weights, eta, eta_f)
+        if isinstance(self.failure, Exception):
+            raise self.failure
+        if self.failure == "nan":
+            response = super().solve(system, weights, eta, eta_f)
+            response.uy[3, 1] = np.nan
+            return response
+        # no control cost, and an input that does nothing; or a sensor without noise that sees nothing
+        zeros = {"state feedback": {"B": 0 * system.B}, "observer": {"C": 0 * system.C, "F": 0 * system.F}}[self.failure]
+        return super().solve(replace(system, **zeros), replace(weights, R=0 * weights.R), eta, eta_f)
+
+
+@pytest.mark.parametrize("call", [1, 2, 6])
+@pytest.mark.parametrize("failure, parallel, reason", [
+    ("state feedback", True, "state feedback is singular"), ("state feedback", False, "singular"),
+    ("observer", True, "observer is singular"), ("observer", False, "singular"),
+    ("nan", True, "not finite, in Phi_uy"), (TubeError("no controller"), True, "no controller"),
+], ids=["feedback", "feedback, sequential", "observer", "observer, sequential", "nan", "backend"])
+def test_a_tube_that_fails_is_a_numerical_failure(failure, parallel, reason, call):
+    sol = make_solver(tube=BrokenTube(failure, call, parallel))[1].solve(X0)
+    assert sol.status is Status.NUMERICAL_FAILURE and reason in sol.reason
+    assert not sol.success and not sol.feasible
+    assert sol.primal_x is None and "Phi_xx" not in sol  # nothing that could be used by mistake
+
+
+def test_errors_of_a_plan():
+    m, solver = make_solver()
+    sol, obstacle = solver.solve(X0), (np.array([5.0, 5.0]), 0.5)
+    it, x, tube = solver.current_iteration, sol.primal_x, sol.backoff_x
+    assert sol.feasible and sol.dynamics_error < 1e-7 and sol.max_constraint_violation < 1e-3
+
+    it["primal_x"] = x + 0.1 * np.eye(2)[:, :1] * (np.arange(21) == 7)  # the state 7 is off by 0.1
+    assert solver.errors(X0, ())["dynamics_error"] >= 0.1 - 1e-9
+    it["primal_x"] = x
+    assert solver.errors(X0 + 0.2, ())["dynamics_error"] == pytest.approx(0.2)  # another start
+
+    center = x[:, 4] + np.array([0.3, 0.0])  # the obstacle covers the state 4 by 0.2, and its tube by more
+    errors = solver.errors(X0, [obstacle, (center, 0.5)])
+    assert not errors["feasible"]
+    overlap = 0.5 + np.linalg.norm(tube[1:], axis=1) - np.linalg.norm(x[:, 1:] - center[:, None], axis=0)
+    assert errors["max_constraint_violation"] == pytest.approx(overlap.max()) and overlap.max() > 0.2
+
+    it["backoff"] = sol.backoff + 10.0  # a tube larger than the free space
+    free = np.reshape(m.g, (-1, 1)) - np.asarray(m.G) @ np.vstack([x[:, :-1], sol.primal_u]) - sol.backoff.T
+    assert solver.errors(X0, ())["max_constraint_violation"] == pytest.approx(10.0 - free.min())

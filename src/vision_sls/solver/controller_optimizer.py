@@ -4,6 +4,7 @@ import cvxpy as cp
 import numpy as np
 from scipy.linalg import block_diag
 
+from vision_sls.solver.tube import TubeError
 from vision_sls.util.SLS import SLS
 
 
@@ -134,7 +135,7 @@ def optimize_tube(m: Any, N: int, A_list: Any, B_list: Any, C_list: Any, E_list:
     verbose=False
     )
     if prob.status not in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE):
-        raise RuntimeError(f"MOSEK found no controller: {prob.status}")
+        raise TubeError(f"MOSEK found no controller: {prob.status}")
 
     Phi_xx_tensor= np.array([[
         Phi_xx[i][j].value for j in range(N + 1)] for i in range(N + 1)])

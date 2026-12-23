@@ -53,9 +53,15 @@ def plan(config: ExperimentConfig, output: Path = Path("."), name: str | None = 
     write_record(path.with_suffix(".json" if usable else ".failed.json"), config, solver=asdict(solver.config), status=solution.status.value,
                  iterations=None if solution.iterations is None else solution.iterations + 1, cost=solution.cost,
                  cost_nominal=solution.cost_nominal, cost_tube=solution.cost_tube, seconds=round(seconds, 3),
+                 reason=solution.reason, feasible=solution.feasible, dynamics_error=solution.dynamics_error,
+                 max_constraint_violation=solution.max_constraint_violation, tube_converged=solution.tube_converged,
                  sha256=file_hash(path) if usable else None)
     if not usable:
-        raise PlanningError(f"{name}: plan not saved, the solver stopped with status {solution.status.value}")
+        reason = f" ({solution.reason})" if solution.reason else ""
+        raise PlanningError(f"{name}: plan not saved, the solver stopped with status {solution.status.value}{reason}")
+    if not solution.feasible:
+        print(f"warning: {name} is not feasible: dynamics error {solution.dynamics_error:.1e}, constraint violation "
+              f"{solution.max_constraint_violation:.1e}", file=sys.stderr)
 
     if scenario.plot:
         from vision_sls.experiments.plot import plot_plan

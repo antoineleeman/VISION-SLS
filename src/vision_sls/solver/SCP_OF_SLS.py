@@ -15,14 +15,15 @@ from vision_sls.solver.nlp_multi_goal import NLP as NLP_multi
 from vision_sls.solver.ocp import Obstacles
 from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.results import SCPSolution, Status
-from vision_sls.solver.tube import SystemResponse, TubeSolver
+from vision_sls.solver.tube import SystemResponse, TubeError, TubeSolver
 from vision_sls.solver.tube_cost import TubeCostModel
 from vision_sls.solver.validation import check_obstacles, check_problem, check_task
 from vision_sls.util.table import IterationTable
 
 
 class SCP_OF_SLS(OCP_OF):
-    LOOSE_TERMINAL_ITERATIONS = 5  # the first iterations may violate the terminal constraints, at a cost
+    LOOSE_TERMINAL_ITERATIONS = 5  # the first ones may violate the terminal constraints, at a cost; so may a plan that
+    # converges by then, such as the CE one of light-dark in the paper: see `feasible` of the solution
 
     def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
                  R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None, *, obstacles: Obstacles = (),
@@ -62,7 +63,7 @@ class SCP_OF_SLS(OCP_OF):
         check_task(x0, xG, self.m.nx, self.N)
         check_obstacles(obstacles)
         if not self.solve_nominal_trajectory(x0, xG):
-            return SCPSolution(Status.NO_INITIAL_TRAJECTORY)
+            return SCPSolution(Status.NO_INITIAL_TRAJECTORY, reason=self.nominal_trajectory_solver.solution["reason"])
         self.goal_offset = self.stack_goals(xG)
 
         it, verbose = self.current_iteration, self.config.verbose
@@ -70,17 +71,22 @@ class SCP_OF_SLS(OCP_OF):
         status = Status.MAX_ITERATIONS
         for i in range(self.config.max_iterations):
             it["iterations"] = i
-            self.update_jacobian(obstacles, i)
-            failure = self.socp_step(obstacles)
+            try:
+                self.update_jacobian(obstacles, i)
+                failure, reason = self.socp_step(obstacles), self.fast_SLS_solver.reason
+            except TubeError as error:
+                failure, reason = Status.NUMERICAL_FAILURE, str(error)
             if failure is not None:
-                status = failure
-                break
+                if verbose:
+                    print(f"SCP-SLS: {failure.value} at iteration {i + 1}: {reason}")
+                return SCPSolution(failure, i, reason, initial_x=it["initial_x"], initial_u=it["initial_u"],
+                                   extra={"it_data": self.it_data.copy()})
             if i == 0:
                 it["initial_backoff_x"] = it["backoff_x"]
             if table:
                 table.row(i, np.max(it["primal_vec"]), np.max(it["dual_vec"]), it["cost"], it["cost_nominal"],
                           it["cost_tube"])
-            if np.linalg.norm(it["delta_vec"]) < self.config.tolerance:
+            if np.linalg.norm(it["delta_vec"]) < self.config.tolerance and it["tube_converged"]:
                 status = Status.CONVERGED
                 break
             if self.config.save_it_data:
@@ -88,9 +94,26 @@ class SCP_OF_SLS(OCP_OF):
 
         if verbose:
             print(f"SCP-SLS: {status.value} after {i + 1} iterations")
+        it.update(self.errors(x0, obstacles))
         response: SystemResponse = it["response"]
         return SCPSolution.from_iteration(
             status, {**it, **response.tensors(), **response.matrices(), "it_data": self.it_data.copy()})
+
+    def errors(self, x0: np.ndarray, obstacles: Obstacles) -> dict[str, Any]:
+        """What the plan is worth, measured on the nonlinear model and the real constraints, not on those of the QP."""
+        it, m, tolerance = self.current_iteration, self.m, self.config.feasibility_tolerance
+        x, u, backoff = it["primal_x"], it["primal_u"], it["backoff"]
+        steps = [np.ravel(self.linearizer.offset_fun(x[:, k], u[:, k], x[:, k + 1])) for k in range(self.N)]
+        dynamics_error = float(np.max(np.abs([x[:, 0] - x0, *steps])))
+
+        stage = np.asarray(m.G) @ np.vstack([x[:, :-1], u]) + backoff.T - np.reshape(m.g, (-1, 1))
+        terminal = np.asarray(m.Gf) @ x[:, -1] + it["backoff_f"] - np.ravel(m.gf)
+        tube = np.linalg.norm(it["backoff_x"][1:, :2], axis=1)
+        overlaps = [radius + tube - np.linalg.norm(x[:2, 1:] - np.reshape(center, (2, 1)), axis=0)
+                    for center, radius in obstacles]
+        violation = float(np.max(np.concatenate([stage.ravel(), terminal, *overlaps]), initial=0.0))
+        return {"dynamics_error": dynamics_error, "max_constraint_violation": violation,
+                "feasible": dynamics_error <= tolerance and violation <= tolerance}
 
     def stack_goals(self, xG: np.ndarray) -> np.ndarray:
         """Goals in the order of the QP variables: x0, u0, x1, u1, ..., xN, terminal slacks."""
@@ -108,7 +131,7 @@ class SCP_OF_SLS(OCP_OF):
         else:
             solution = self.nominal_trajectory_solver.solve(x0, xG)
             if self.config.verbose:
-                print(f"SCP-SLS: initial trajectory {'found' if solution['success'] else 'not found'}")
+                print(f"SCP-SLS: initial trajectory {'found' if solution['success'] else 'not found: ' + solution['reason']}")
             if not solution["success"]:
                 return False
             x, u, vec, dual, cost = (solution[key] for key in ("primal_x", "primal_u", "primal_vec", "dual_vec", "cost"))
@@ -147,6 +170,7 @@ class SCP_OF_SLS(OCP_OF):
         step = fast.solve(np.zeros(self.m.nx), obstacles, it["primal_x"][:2])
         failure = None if step["status"] in (Status.CONVERGED, Status.MAX_ITERATIONS) else step["status"]
         if failure is None:
+            it["tube_converged"] = step["status"] is Status.CONVERGED
             it["primal_x"] = it["primal_x"] + step["primal_x"]
             it["primal_u"] = it["primal_u"] + step["primal_u"]
             it["primal_vec"] = it["primal_vec"] + step["primal_vec"]

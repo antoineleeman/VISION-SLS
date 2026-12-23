@@ -31,6 +31,12 @@ def np64_contig(x: Any) -> Any:
 
     raise TypeError(f"Unsupported type for numba boundary: {type(x)}")
 
+def check_gains(gains: np.ndarray, name: str) -> None:
+    """The parallel code swallows the error of a singular matrix, and leaves the gains that it did not compute as NaN."""
+    failed = np.argwhere(~np.isfinite(gains))
+    if len(failed):
+        raise np.linalg.LinAlgError(f"the Riccati recursion of the {name} is singular, first at {tuple(map(int, failed[0][:2]))}")
+
 def kernel(function: Any, parallel: bool) -> Callable:
     """The compiled function, or the same code as plain Python."""
     return function if parallel else function.py_func
@@ -86,6 +92,7 @@ def generate_state_Phi(N: int, nx: int, nu: int, A: np.ndarray, B: np.ndarray, Q
                        parallel: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     S_feedback_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     K_feedback_par = np.ascontiguousarray(np.zeros((N, N + 1, nu, nx)))
+    K_feedback_par[np.tril_indices(N, m=N + 1)] = np.nan  # until computed
     
     eta_np = np64_contig(eta_x)     
     eta_f_np = np64_contig(eta_x_f)
@@ -96,6 +103,7 @@ def generate_state_Phi(N: int, nx: int, nu: int, A: np.ndarray, B: np.ndarray, Q
 
     K_feedback_par, S_feedback_par = kernel(get_state_feedback, parallel)(K_feedback_par, S_feedback_par, N, A, B, eta_np, eta_f_np,
                                                     G, Gf, nx, Q_reg, R_reg, Q_reg_f)
+    check_gains(K_feedback_par, "state feedback")
 
     Phi_x_f_par, Phi_u_f_par = kernel(state_forward_propagate, parallel)(Phi_x_f_par, Phi_u_f_par, K_feedback_par, 
                                                        A, B, N, I)
@@ -134,9 +142,11 @@ def generate_observer_Phi(N: int, nx: int, ny: int, A: np.ndarray, C: np.ndarray
     Phi_x_o_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     S_obs_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, nx, nx)))
     L_obs_par = np.ascontiguousarray(np.zeros((N + 1, N + 1, ny, nx)))
+    L_obs_par[1:, 1:][np.tril_indices(N)] = np.nan  # until computed
     I = np.ascontiguousarray(np.eye(nx))
     
     L_obs_par, S_obs_par = kernel(generate_observer_feedback, parallel)(L_obs_par, S_obs_par, N, A, C, E, F)
+    check_gains(L_obs_par, "observer")
     Phi_x_o_par, Phi_y_o_par = kernel(observer_forward_propagate, parallel)(Phi_x_o_par, Phi_y_o_par, L_obs_par, A, C, N, I)
 
     return Phi_x_o_par, Phi_y_o_par, L_obs_par, S_obs_par
