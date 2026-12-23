@@ -54,7 +54,7 @@ class SCPSolution(Mapping[str, Any]):
     Phi_uy_mat: Array = None
 
     cost: float | None = None
-    cost_nominal: float | None = None
+    cost_nominal: float | None = None  # of the distance to the goal and of the inputs
     cost_tube: float | None = None
 
     extra: dict[str, Any] = field(default_factory=dict, repr=False)  # duals, linearisation, iteration history
