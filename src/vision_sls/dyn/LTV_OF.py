@@ -24,7 +24,7 @@ class LTV_OF(LTV):
         self.C_list = new_list_C
         self.F_list = new_list_F
 
-    def measurement(self, x: Vector, k: int) -> Vector:
+    def measurement(self, x: Vector, k: int) -> Vector:  # type: ignore[override]  # linear: without noise
         return self.C_list[k] @ x
 
     def assign_dimensions(self) -> None:

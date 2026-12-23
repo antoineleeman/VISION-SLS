@@ -110,23 +110,22 @@ def test_the_nonlinear_robot_fulfils_the_task_under_noise(loop):
 
 
 class LateSensor(ModelSensor):
-    """Gives each of count environments its measurement some steps late, and the first one until then."""
+    """Gives each measurement some steps late, and the first one until then."""
 
-    def __init__(self, model, count, steps):
+    def __init__(self, model, steps):
         super().__init__(model)
-        self.count, self.steps, self.made = count, steps, []
+        self.steps, self.made = steps, []
 
-    def measure(self, observation, noise):
-        self.made.append(super().measure(observation, noise))
-        call = len(self.made) - 1
-        return self.made[max(call - self.steps * self.count, call % self.count)]
+    def measure(self, observations, noise):
+        self.made.append(super().measure(observations, noise))
+        return self.made[max(len(self.made) - 1 - self.steps, 0)]
 
 
 def test_the_controller_copes_with_measurements_one_step_late(loop):
     """On top of the delay of one step that it is made for. With two, constraints are violated: nothing tells the
     controller that a measurement is late."""
     noise = loop.random_noise(100)
-    rates = [loop.evaluator.metrics(loop.run_nonlinear(noise, LateSensor(loop.m, 100, steps))) for steps in (0, 1, 2)]
+    rates = [loop.evaluator.metrics(loop.run_nonlinear(noise, LateSensor(loop.m, steps))) for steps in (0, 1, 2)]
     assert rates[0] == rates[1] == {"success_rate": 1.0, "violation_rate": 0.0}
     assert rates[2]["violation_rate"] > 0.5
 
@@ -136,15 +135,16 @@ NO_FEEDBACK = {"nominal_x": np.zeros((2, 6)), "nominal_u": np.zeros((2, 5)), "Ph
 
 
 class FaultySensor(ModelSensor):
-    """Gives something else than the measurement, at its fourth call: step 1 of the second of two environments."""
+    """Gives something else than the measurement of the second environment at its second call, step 1."""
 
     def __init__(self, model, fault):
         super().__init__(model)
         self.fault, self.calls = fault, 0
 
-    def measure(self, observation, noise):
+    def measure(self, observations, noise):
         self.calls += 1
-        return self.fault if self.calls == 4 else super().measure(observation, noise)
+        first, second = super().measure(observations, noise)
+        return [first, self.fault if self.calls == 2 else second]
 
 
 @pytest.mark.parametrize("fault, message", [
@@ -162,6 +162,24 @@ def test_a_sensor_failure_is_named(fault, message):
                                     FaultySensor(m, fault))
 
 
+def test_components_that_forget_an_environment_are_named():
+    """numpy would otherwise repeat the only row for both."""
+    m, plan, still = LightDark_OF(), Plan(**NO_FEEDBACK), [Disturbance(np.zeros((2, 5)), np.zeros((2, 5)))] * 2
+
+    class ShortSensor(ModelSensor):
+        def measure(self, observations, noise):
+            return super().measure(observations, noise)[:1]
+
+    class ShortSimulator(ModelSimulator):
+        def step(self, states, inputs, disturbances):
+            return super().step(states, inputs, disturbances)[:1]
+
+    for simulator, sensor, message in ((ModelSimulator(m), ShortSensor(m), "1 measurements at step 0, expected 2"),
+                                       (ShortSimulator(m), ModelSensor(m), r"states of shape \(1, 2\), expected \(2, 2\)")):
+        with pytest.raises(ValueError, match=message):
+            Evaluator(m, None).simulate(5, SLSPolicy(plan, m.C, 2), [np.zeros(2)] * 2, still, simulator, sensor)
+
+
 def test_the_controller_rejects_an_invalid_measurement_without_a_step():
     """Also without the evaluator, such as on a robot: the same step can be tried again."""
     policy, valid = SLSPolicy(Plan(**NO_FEEDBACK), np.eye(2), 1), {"measurement": np.ones((1, 2))}
@@ -175,8 +193,8 @@ def test_the_controller_rejects_an_invalid_measurement_without_a_step():
 class DivergingSimulator(ModelSimulator):
     """A robot that starts with x > 1 leaves the finite numbers at its first step."""
 
-    def step(self, state, u, w):
-        return np.full_like(state, np.nan) if state[0] > 1 else super().step(state, u, w)
+    def step(self, states, inputs, disturbances):
+        return np.where(states[:, :1] > 1, np.nan, super().step(states, inputs, disturbances))
 
 
 def test_a_robot_that_diverges_fails_alone():

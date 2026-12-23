@@ -42,6 +42,28 @@ def test_noise_free_measurement_is_linear(model):
     np.testing.assert_allclose(y, np.asarray(model.C) @ x, atol=1e-12)
 
 
+@pytest.mark.parametrize("model", [LightDark_OF(), Turtlebot_OF(), Unicycle_OF(), Quad10d_OF()], ids=lambda m: type(m).__name__)
+@pytest.mark.parametrize("count", [1, 7])
+def test_a_batch_of_robots_moves_and_measures_as_each_alone(model, count):
+    rng = np.random.default_rng(0)
+    x, u, w, v = (rng.uniform(-1, 1, (count, n)) for n in (model.nx, model.nu, model.nw, model.nv))
+    steps, measurements = model.batched_step()(x, u, w), model.batched_measurement()(x, v)
+    assert steps.shape == (count, model.nx) and measurements.shape == (count, model.ny)
+    for i in range(count):
+        np.testing.assert_allclose(steps[i], np.ravel(model.ddyn(x[i], u[i], w[i])), rtol=0, atol=1e-14)
+        np.testing.assert_allclose(measurements[i], np.ravel(ca.DM(model.measurement(x[i], v[i]))), rtol=0, atol=1e-14)
+
+
+def test_a_robot_that_diverges_does_not_change_the_others():
+    model = Quad10d_OF()
+    x, u, w = np.full((3, model.nx), 0.1), np.zeros((3, model.nu)), np.zeros((3, model.nw))
+    expected = model.batched_step()(x, u, w)
+    x[1] = np.nan
+    found = model.batched_step()(x, u, w)
+    np.testing.assert_array_equal(found[[0, 2]], expected[[0, 2]])
+    assert np.isnan(found[1]).any()
+
+
 def test_car_in_a_straight_line():
     """Constant acceleration along the heading: the integrator is exact."""
     model, dt, heading, speed, acceleration = Unicycle(), 0.15, 0.3, 1.0, 0.8

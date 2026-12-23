@@ -151,10 +151,13 @@ def profile_loop(config: ExperimentConfig, plan: Plan, repeats: int, trace: Path
     def simulate() -> None:
         evaluator.simulate(plan.horizon, policy, [start], [disturbance], simulator, perception)
 
+    def measure() -> None:
+        perception.measure(simulator.observe(start[None]), disturbance.sensor[:, :1].T)
+
     try:
-        perception.measure(simulator.observe(start), disturbance.sensor[:, 0])  # the first image takes longer
+        measure()  # the first image takes longer
         if trace is not None and hasattr(perception, "features"):
-            trace_operations(lambda: perception.measure(simulator.observe(start), disturbance.sensor[:, 0]), trace)
+            trace_operations(measure, trace)
         watch_loop(watch, simulator, policy, perception)
         times = watch.median(simulate, repeats)
     finally:

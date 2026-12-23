@@ -2,11 +2,13 @@
 
     plan = planner.solve(x0, goal, obstacles)                  # vision_sls.solver: mathematics only
     policy.reset(env_ids)                                      # vision_sls.control: a batch of environments
-    observation = simulator.observe(state)                     # vision_sls.simulation: a state, or a camera image
-    measurement = perception.measure(observation, noise)       # vision_sls.perception
+    observations = simulator.observe(states)                   # vision_sls.simulation: states, or camera images
+    measurements = perception.measure(observations, noise)     # vision_sls.perception
     actions = policy.act({"measurement": ..., "state": ...})   # only what the policy declares it observes
-    state = simulator.step(state, action, disturbance)
+    states = simulator.step(states, actions, disturbances)
     rates = evaluator.metrics(states)                          # vision_sls.evaluation
+
+From the policy on, everything has one row per environment: states are [num_envs, nx], and so on.
 
 Each one sees only these interfaces: the solver knows no simulator, network or figure, and a new simulator, network
 or policy is one more class that follows them, registered in vision_sls.experiments.components.
@@ -104,18 +106,18 @@ class Policy(Protocol):
 
 @runtime_checkable
 class Simulator(Protocol):
-    """The robot and its surroundings. Without state of its own: several runs can share one."""
+    """The robots and their surroundings, one row per environment. Without state of its own: several runs can share one."""
 
     def initial_state(self, x0: np.ndarray, deviation: np.ndarray | None) -> np.ndarray:
         """Where a run starts: the planned start, moved by a deviation of the initial state."""
         ...
 
-    def step(self, state: np.ndarray, u: np.ndarray, w: np.ndarray) -> np.ndarray:
-        """The next state, under input u and process disturbance w."""
+    def step(self, states: np.ndarray, inputs: np.ndarray, disturbances: np.ndarray) -> np.ndarray:
+        """The next states [num_envs, nx], under inputs [num_envs, nu] and process disturbances [num_envs, nw]."""
         ...
 
-    def observe(self, state: np.ndarray) -> Any:
-        """What the sensor gets at a state: the state itself, or a camera image."""
+    def observe(self, states: np.ndarray) -> Any:
+        """What the sensor gets at each state [num_envs, nx]: the states themselves, or a list of camera images."""
         ...
 
     def close(self) -> None: ...
@@ -123,8 +125,11 @@ class Simulator(Protocol):
 
 @runtime_checkable
 class Perception(Protocol):
-    """From what the sensor gets to a measurement, in the coordinates of the planner: y = C x + noise."""
+    """From what the sensor gets to measurements, in the coordinates of the planner: y = C x + noise."""
 
-    def measure(self, observation: Any, noise: np.ndarray) -> np.ndarray:
-        """noise: the sensor noise drawn for this step; a perception that has its own may ignore it."""
+    def measure(self, observations: Any, noise: np.ndarray) -> np.ndarray:
+        """Measurements [num_envs, ny], from what Simulator.observe returns.
+
+        :param noise: [num_envs, nv], drawn for this step; a perception that has its own may ignore it
+        """
         ...

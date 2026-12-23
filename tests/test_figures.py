@@ -35,14 +35,13 @@ def backbone(monkeypatch):
 
     monkeypatch.setattr(bullet, "GUI", bullet.DIRECT)
     monkeypatch.setattr(dino, "default_device", lambda: "cpu")
-    state = np.empty(0)
+    states = []  # rendered, but not measured yet
 
     def install(camera, token):
         render = getattr(pybullet_scenes, camera).__call__
 
         def observe(self, x):
-            nonlocal state
-            state = x
+            states.append(x)
             return render(self, x)
 
         class Backbone(torch.nn.Module):
@@ -52,7 +51,7 @@ def backbone(monkeypatch):
 
             def forward_features(self, images):
                 assert images.shape == (1, 3, 224, 224)
-                return {"x_norm_clstoken": token(state)[None]}
+                return {"x_norm_clstoken": token(states.pop(0))[None]}
 
         monkeypatch.setattr(getattr(pybullet_scenes, camera), "__call__", observe)
         monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: Backbone())
