@@ -313,8 +313,8 @@ class BrokenTube(RiccatiTube):
 
 @pytest.mark.parametrize("call", [1, 2, 6])
 @pytest.mark.parametrize("failure, parallel, reason", [
-    ("state feedback", True, "state feedback is singular"), ("state feedback", False, "singular"),
-    ("observer", True, "observer is singular"), ("observer", False, "singular"),
+    ("state feedback", True, "state feedback is singular"), ("state feedback", False, "state feedback is singular"),
+    ("observer", True, "observer is singular"), ("observer", False, "observer is singular"),
     ("nan", True, "not finite, in Phi_uy"), (TubeError("no controller"), True, "no controller"),
 ], ids=["feedback", "feedback, sequential", "observer", "observer, sequential", "nan", "backend"])
 def test_a_tube_that_fails_is_a_numerical_failure(failure, parallel, reason, call):
