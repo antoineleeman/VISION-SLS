@@ -64,6 +64,7 @@ class SCP_OF_SLS(OCP_OF):
         check_obstacles(obstacles)
         if not self.solve_nominal_trajectory(x0, xG):
             return SCPSolution(Status.NO_INITIAL_TRAJECTORY, reason=self.nominal_trajectory_solver.solution["reason"])
+        self.goals = np.broadcast_to(xG, (self.N + 1, self.m.nx)).T
         self.goal_offset = self.stack_goals(xG)
 
         it, verbose = self.current_iteration, self.config.verbose
@@ -98,6 +99,11 @@ class SCP_OF_SLS(OCP_OF):
         response: SystemResponse = it["response"]
         return SCPSolution.from_iteration(
             status, {**it, **response.tensors(), **response.matrices(), "it_data": self.it_data.copy()})
+
+    def nominal_cost(self, x: np.ndarray, u: np.ndarray) -> float:
+        """Of the distance to the goal, as in the QP and IPOPT."""
+        e, e_f = (x - self.goals)[:, :-1], (x - self.goals)[:, -1]
+        return float(np.sum(e * (self.Q @ e)) + np.sum(u * (self.R @ u)) + e_f @ self.Qf @ e_f)
 
     def errors(self, x0: np.ndarray, obstacles: Obstacles) -> dict[str, Any]:
         """What the plan is worth, measured on the nonlinear model and the real constraints, not on those of the QP."""
@@ -180,8 +186,7 @@ class SCP_OF_SLS(OCP_OF):
                         "backoff_process", "backoff_process_f", "backoff_measurement", "backoff_measurement_f"):
                 it[key] = step[key]
 
-            x, u, x_f = it["primal_x"][:, :-1], it["primal_u"], it["primal_x"][:, -1]
-            it["cost_nominal"] = float(np.sum(x * (self.Q @ x)) + np.sum(u * (self.R @ u)) + x_f @ self.Qf @ x_f)
+            it["cost_nominal"] = self.nominal_cost(it["primal_x"], it["primal_u"])
             it["cost_tube"] = fast.evaluate_tube_cost()
             it["cost"] = it["cost_nominal"] + it["cost_tube"]
         fast.reset_solver_to_zeros()
