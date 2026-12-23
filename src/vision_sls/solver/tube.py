@@ -6,7 +6,7 @@ from typing import Any, Protocol
 import numpy as np
 from scipy.linalg import block_diag
 
-from vision_sls.solver.parallel_riccati import generate_observer_Phi, generate_state_Phi, np64_contig
+from vision_sls.solver.parallel_riccati import contiguous, generate_observer_Phi, generate_state_Phi
 from vision_sls.util.SLS import SLS
 
 
@@ -24,8 +24,9 @@ class LinearSystem:
 
     @classmethod
     def stack(cls, A: np.ndarray, B: np.ndarray, C: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any,
-              Gf: Any) -> "LinearSystem":
-        return cls(*map(np64_contig, (A, B, C, E, F, G, Gf)))
+              Gf: Any, dtype: Any = np.float64) -> "LinearSystem":
+        """:param dtype: precision of the tube of this system"""
+        return cls(*(contiguous(matrices, dtype) for matrices in (A, B, C, E, F, G, Gf)))
 
     @property
     def N(self) -> int:
@@ -86,12 +87,12 @@ class TubeSolver(Protocol):
 
 @dataclass(frozen=True)
 class RiccatiTube:
-    """State feedback and observer from two sets of Riccati recursions, then combined."""
+    """State feedback and observer from two sets of Riccati recursions, then combined. In the precision of the system."""
 
     parallel: bool = False
 
     def solve(self, system: LinearSystem, weights: TubeWeights, eta: np.ndarray, eta_f: np.ndarray) -> SystemResponse:
-        s, w = system, weights
+        s, w = system, TubeWeights(*(contiguous(W, system.A.dtype) for W in (weights.Q, weights.R, weights.Q_f)))
         Phi_x, Phi_u, _, _ = generate_state_Phi(
             s.N, s.nx, s.nu, s.A, s.B, w.Q, w.R, w.Q_f, eta, eta_f, s.G, s.Gf, parallel=self.parallel
         )
@@ -117,6 +118,7 @@ def combine(system: LinearSystem, Phi_x: np.ndarray, Phi_u: np.ndarray, Phi_xo: 
     N, nx, nu, ny = system.N, system.nx, system.nu, system.ny
     A_blk = block_diag(SLS.convert_list_to_blk_matrix(system.A), np.zeros((nx, nx)))
     I_ZA = np.eye(nx * (N + 1)) - SLS.get_block_downshift_matrix(N + 1, nx) @ A_blk
+    I_ZA = I_ZA.astype(system.A.dtype)
 
     X, U, Xo, Yo = map(SLS.convert_tensor_to_matrix, (Phi_x, Phi_u, Phi_xo, Phi_yo))
     return SystemResponse(

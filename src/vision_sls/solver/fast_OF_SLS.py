@@ -150,7 +150,8 @@ class fast_OF_SLS(OCP_OF):
             self.F_list = new_list_F
 
     def linear_system(self) -> LinearSystem:
-        return LinearSystem.stack(self.A_list, self.B_list, self.C_list, self.E_list, self.F_list, self.m.G, self.m.Gf)
+        return LinearSystem.stack(self.A_list, self.B_list, self.C_list, self.E_list, self.F_list, self.m.G, self.m.Gf,
+                                  dtype=self.config.precision)
 
     def evaluate_dual_eta(self) -> None:
         """Constraint duals per noise term, the weights of the tube synthesis."""
