@@ -1,5 +1,8 @@
 """Policies that follow a plan: output feedback from its system responses, or its nominal inputs."""
 
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 from scipy.linalg import solve, solve_triangular
 
@@ -30,6 +33,7 @@ class SLSPolicy:
     """u_t = nominal u_t + K_t (measurements so far - their nominal values), with K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy.
 
     Every later input depends on each measurement, so a missing or invalid one raises an error instead of an input.
+    All environments at the same time step are computed at once. TorchSLSPolicy does the same on a GPU.
     """
 
     information = Information(observes=frozenset({"measurement"}), knows=frozenset({"plan", "model"}))
@@ -39,8 +43,9 @@ class SLSPolicy:
         self.plan, self.C = plan, np.asarray(C)
         self.gain = feedback_gain(plan.Phi_xx, plan.Phi_ux, plan.Phi_xy, plan.Phi_uy)
         N, ny = plan.horizon, self.C.shape[0]
-        self.expected = self.C @ plan.nominal_x[:, [measured_step(t) for t in range(N)]]
-        self.innovation = np.zeros((num_envs, ny, N))
+        self.nominal = plan.nominal_u.T  # [N, nu]
+        self.expected = (self.C @ plan.nominal_x[:, [measured_step(t) for t in range(N)]]).T  # [N, ny]
+        self.innovation = np.zeros((num_envs, N * ny))  # measurements - expected, step after step
         self.t = np.zeros(num_envs, dtype=int)
 
     def reset(self, env_ids: np.ndarray) -> None:
@@ -48,20 +53,28 @@ class SLSPolicy:
         self.t[env_ids] = 0
 
     def act(self, observations: Observations) -> np.ndarray:
-        nu, ny = self.plan.nominal_u.shape[0], self.C.shape[0]
         measurements = np.asarray(observations["measurement"], dtype=float)
-        if measurements.shape != (len(self.t), ny):
-            raise ValueError(f"the measurements must have shape {(len(self.t), ny)}, got {measurements.shape}")
-        invalid = np.flatnonzero(~np.isfinite(measurements).all(axis=1))
-        if invalid.size:
-            env = invalid[0]
+        self.check(measurements, np.isfinite)
+        return self.feedback(measurements, np.zeros((len(self.t), self.nominal.shape[1])))
+
+    def check(self, measurements: Any, isfinite: Callable[[Any], Any]) -> None:
+        shape = (len(self.t), self.C.shape[0])
+        if tuple(measurements.shape) != shape:
+            raise ValueError(f"the measurements must have shape {shape}, got {tuple(measurements.shape)}")
+        finite = isfinite(measurements).all(1)
+        if not finite.all():
+            env = finite.tolist().index(False)
             raise ValueError(f"the measurement of environment {env} at step {self.t[env]} is not finite: {measurements[env]}")
-        inputs = np.zeros((len(self.t), nu))
-        for env, t in enumerate(self.t):  # environments may be at different steps after a partial reset
-            history = self.innovation[env]
-            history[:, t] = measurements[env] - self.expected[:, t]
-            feedback = self.gain[t * nu : (t + 1) * nu, : (t + 1) * ny] @ history[:, : t + 1].ravel(order="F")
-            inputs[env] = self.plan.nominal_u[:, t] + feedback
+
+    def feedback(self, measurements: Any, inputs: Any) -> Any:
+        """Fill in the inputs, [num_envs, nu]. The same code for numpy arrays and torch tensors."""
+        nu, ny = inputs.shape[1], measurements.shape[1]
+        steps = np.unique(self.t)  # one, unless some environments were reset
+        for t in steps:
+            envs = slice(None) if len(steps) == 1 else np.flatnonzero(self.t == t)
+            self.innovation[envs, t * ny : (t + 1) * ny] = measurements[envs] - self.expected[t]
+            gain = self.gain[t * nu : (t + 1) * nu, : (t + 1) * ny]
+            inputs[envs] = self.nominal[t] + self.innovation[envs, : (t + 1) * ny] @ gain.T
         self.t += 1
         return inputs
 

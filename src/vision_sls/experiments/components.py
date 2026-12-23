@@ -50,9 +50,18 @@ PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
     "model": lambda scenario, model: ModelSensor(model),  # the model's measurement equation
     "dino": _dino,  # DINOv2 and a trained head, on images
 }
+
+
+def _torch_sls(scenario: Scenario, plan: Plan, num_envs: int) -> Policy:
+    from vision_sls.control.torch_sls import TorchSLSPolicy  # only when asked for: torch is optional
+
+    return TorchSLSPolicy(plan, scenario.model.C, num_envs)
+
+
 # from the experiment, the plan and the number of environments; see interfaces.Policy
 CONTROLLERS: dict[str, Callable[[Scenario, Plan, int], Policy]] = {
     "sls": lambda scenario, plan, num_envs: SLSPolicy(plan, scenario.model.C, num_envs),
+    "sls-torch": _torch_sls,  # the same on a GPU, if there is one
     "open-loop": lambda scenario, plan, num_envs: OpenLoopPolicy(plan, num_envs),
 }
 
