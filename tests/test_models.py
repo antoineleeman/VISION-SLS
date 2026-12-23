@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
+from vision_sls.dyn.f1tenth_of import F1Tenth_OF
 from vision_sls.dyn.G1.G1 import G1
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.dyn.quad_10d import Quad10d
@@ -10,6 +11,8 @@ from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 from vision_sls.dyn.turtlebot_of import Turtlebot_OF
 from vision_sls.dyn.unicycle import Unicycle
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+
+OUTPUT_FEEDBACK = [LightDark_OF(), Turtlebot_OF(), Unicycle_OF(), Quad10d_OF(), F1Tenth_OF()]
 
 
 @pytest.mark.parametrize("model", [Unicycle(), Quad10d()], ids=lambda m: type(m).__name__)
@@ -24,7 +27,7 @@ def test_discretisation_matches_accurate_integration(model):
     np.testing.assert_allclose(np.asarray(model.ddyn(x, u, w, h)).ravel(), exact, atol=1e-6)
 
 
-@pytest.mark.parametrize("model", [LightDark_OF(), Unicycle(), Quad10d()], ids=lambda m: type(m).__name__)
+@pytest.mark.parametrize("model", [LightDark_OF(), Unicycle(), Quad10d(), F1Tenth_OF()], ids=lambda m: type(m).__name__)
 def test_constraint_dimensions(model):
     assert np.asarray(model.G).shape == (model.ni, model.nx + model.nu)
     assert np.asarray(model.Gf).shape == (model.ni_f, model.nx)
@@ -32,7 +35,7 @@ def test_constraint_dimensions(model):
     assert np.asarray(model.gf).size == model.ni_f
 
 
-@pytest.mark.parametrize("model", [LightDark_OF(), Turtlebot_OF(), Unicycle_OF(), Quad10d_OF()], ids=lambda m: type(m).__name__)
+@pytest.mark.parametrize("model", OUTPUT_FEEDBACK, ids=lambda m: type(m).__name__)
 def test_noise_free_measurement_is_linear(model):
     """The planner uses C as the measurement matrix: without noise, the measurement equation must agree with it."""
     assert np.shape(model.C) == (model.ny, model.nx)
@@ -42,7 +45,7 @@ def test_noise_free_measurement_is_linear(model):
     np.testing.assert_allclose(y, np.asarray(model.C) @ x, atol=1e-12)
 
 
-@pytest.mark.parametrize("model", [LightDark_OF(), Turtlebot_OF(), Unicycle_OF(), Quad10d_OF()], ids=lambda m: type(m).__name__)
+@pytest.mark.parametrize("model", OUTPUT_FEEDBACK, ids=lambda m: type(m).__name__)
 @pytest.mark.parametrize("count", [1, 7])
 def test_a_batch_of_robots_moves_and_measures_as_each_alone(model, count):
     rng = np.random.default_rng(0)

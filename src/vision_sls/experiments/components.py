@@ -26,7 +26,7 @@ def assets(scenario: Scenario) -> Path:
 
 def camera(scenario: Scenario) -> Any:
     """The scenario's PyBullet camera, from its scene files if it has any."""
-    if scenario.camera is None:
+    if scenario.camera is None or scenario.simulator == "lidar":
         raise ValueError("this experiment has no PyBullet scene")
     return scenario.camera(assets(scenario) if scenario.assets else None)
 
@@ -35,7 +35,12 @@ def _pybullet(scenario: Scenario, model: Any) -> Simulator:
     return ModelSimulator(model, camera=camera(scenario))
 
 
-def _dino(scenario: Scenario, model: Any) -> Perception:
+def _lidar(scenario: Scenario, model: Any) -> Simulator:
+    assert scenario.camera is not None  # see resolve
+    return ModelSimulator(model, camera=scenario.camera(assets(scenario)))
+
+
+def _network(scenario: Scenario, model: Any) -> Perception:
     if scenario.network is None:
         raise ValueError("this experiment has no perception network")
     return scenario.network(assets(scenario), scenario.model)
@@ -45,10 +50,12 @@ def _dino(scenario: Scenario, model: Any) -> Perception:
 SIMULATORS: dict[str, Callable[[Scenario, Any], Simulator]] = {
     "model": lambda scenario, model: ModelSimulator(model),  # the model's equations, observes the state
     "pybullet": _pybullet,  # the model's equations, observes a rendered image
+    "lidar": _lidar,  # the model's equations, observes the distances to the walls of the hallway
 }
 PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
     "model": lambda scenario, model: ModelSensor(model),  # the model's measurement equation
-    "dino": _dino,  # DINOv2 and a trained head, on images
+    "dino": _network,  # DINOv2 and a trained head, on images
+    "lidar": _network,  # a trained network, on LiDAR scans
 }
 
 
@@ -73,6 +80,11 @@ def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
     for kind, registry in (("controller", CONTROLLERS), ("simulator", SIMULATORS), ("perception", PERCEPTIONS)):
         if names[kind] not in registry:
             raise ValueError(f"unknown {kind} {names[kind]!r}, choose from {', '.join(registry)}")
+    for kind, default in (("simulator", scenario.simulator), ("perception", scenario.perception)):
+        if names[kind] != "model" and (names[kind] == "lidar") != (default == "lidar"):
+            raise ValueError(f"{config.scenario} has no {kind} {names[kind]!r}")
+    if names["perception"] == "lidar" and names["simulator"] != "lidar":
+        raise ValueError("the perception lidar needs the simulator lidar")
     if config.disturbance is not None and config.disturbance not in DISTURBANCES:
         raise ValueError(f"unknown disturbance {config.disturbance!r}, choose from {', '.join(DISTURBANCES)}")
     return names
