@@ -4,7 +4,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from vision_sls.control import OpenLoopPolicy, SLSPolicy
+from vision_sls.control.cbf import LearnedCBFPolicy, NominalPlanner
 from vision_sls.evaluation import Sampler
 from vision_sls.experiments.config import ExperimentConfig
 from vision_sls.experiments.scenarios import DISTURBANCES, Scenario
@@ -13,6 +16,7 @@ from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: scenes and networks are in expe/<scenario>
+CBF_NETWORK = ROOT / "expe/learned_cbf/checkpoints/distance.pt"
 
 
 def assets(scenario: Scenario) -> Path:
@@ -52,18 +56,48 @@ PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
 }
 
 
-def _torch_sls(scenario: Scenario, plan: Plan, num_envs: int) -> Policy:
+def _torch_sls(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
     from vision_sls.control.torch_sls import TorchSLSPolicy  # only when asked for: torch is optional
 
     return TorchSLSPolicy(plan, scenario.model.C, num_envs)
 
 
-# from the experiment, the plan and the number of environments; see interfaces.Policy
-CONTROLLERS: dict[str, Callable[[Scenario, Plan, int], Policy]] = {
-    "sls": lambda scenario, plan, num_envs: SLSPolicy(plan, scenario.model.C, num_envs),
+def _nominal_planner(scenario: Scenario) -> NominalPlanner:
+    assert scenario.cbf_planner is not None and scenario.xG is not None  # see resolve
+    return NominalPlanner(scenario.model, scenario.N, scenario.xG, scenario.obstacles, **scenario.cbf_planner)
+
+
+def _cbf(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
+    from vision_sls.control.torch_sls import default_device
+    from vision_sls.perception.distance import DistanceNetwork, ObstacleDistance
+    device = default_device()
+    distance = ObstacleDistance(simulator.camera, DistanceNetwork.load(CBF_NETWORK, device), device)  # type: ignore[attr-defined]
+    return LearnedCBFPolicy(plan, scenario.model, _nominal_planner(scenario), distance, num_envs)
+
+
+# from the experiment, the plan, the number of environments and the simulator, whose camera a policy may use as a
+# renderer; see interfaces.Policy
+CONTROLLERS: dict[str, Callable[[Scenario, Plan, int, Simulator], Policy]] = {
+    "sls": lambda scenario, plan, num_envs, _: SLSPolicy(plan, scenario.model.C, num_envs),
     "sls-torch": _torch_sls,  # the same on a GPU, if there is one
-    "open-loop": lambda scenario, plan, num_envs: OpenLoopPolicy(plan, num_envs),
+    "open-loop": lambda scenario, plan, num_envs, _: OpenLoopPolicy(plan, num_envs),
+    "cbf": _cbf,  # the learned CBF baseline
 }
+
+
+def _nominal_plan(scenario: Scenario) -> Plan:
+    """A nominal trajectory without feedback."""
+    solution = _nominal_planner(scenario).solve(scenario.x0)
+    if solution is None:
+        raise ValueError("IPOPT finds no nominal trajectory")
+    states, inputs, ny = scenario.model.nx * (scenario.N + 1), scenario.model.nu * (scenario.N + 1), scenario.model.ny
+    measurements = ny * (scenario.N + 1)
+    return Plan(*solution, np.eye(states), np.zeros((inputs, states)), np.zeros((states, measurements)),
+                np.zeros((inputs, measurements)))
+
+
+# controllers that make their own plan, and need none of ours
+OWN_PLAN: dict[str, Callable[[Scenario], Plan]] = {"cbf": _nominal_plan}
 
 
 def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
@@ -73,6 +107,8 @@ def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
     for kind, registry in (("controller", CONTROLLERS), ("simulator", SIMULATORS), ("perception", PERCEPTIONS)):
         if names[kind] not in registry:
             raise ValueError(f"unknown {kind} {names[kind]!r}, choose from {', '.join(registry)}")
+    if names["controller"] == "cbf" and (scenario.cbf_planner is None or names["simulator"] != "pybullet"):
+        raise ValueError("the controller cbf is for the parking lot, with the simulator pybullet")
     if config.disturbance is not None and config.disturbance not in DISTURBANCES:
         raise ValueError(f"unknown disturbance {config.disturbance!r}, choose from {', '.join(DISTURBANCES)}")
     return names
@@ -92,9 +128,9 @@ def build(scenario: Scenario, config: ExperimentConfig, plan: Plan) -> tuple[Pol
     coefficients of config.true_model."""
     names = resolve(scenario, config)
     model = true_model(scenario.model, config.true_model)
-    controller = CONTROLLERS[names["controller"]](scenario, plan, config.rollouts)
     simulator = SIMULATORS[names["simulator"]](scenario, model)
     try:
+        controller = CONTROLLERS[names["controller"]](scenario, plan, config.rollouts, simulator)
         perception = PERCEPTIONS[names["perception"]](scenario, model)
     except BaseException:
         simulator.close()
