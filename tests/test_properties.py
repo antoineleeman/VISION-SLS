@@ -7,6 +7,7 @@ from hypothesis.extra.numpy import arrays
 from scipy.linalg import block_diag
 
 from vision_sls.control import SLSPolicy, measured_step
+from vision_sls.control.sls import feedback_gain
 from vision_sls.interfaces import Plan
 from vision_sls.solver.tube import LinearSystem, RiccatiTube, TubeWeights, tube_cost
 
@@ -80,6 +81,20 @@ def test_more_noise_never_makes_the_tube_cheaper(system, factor):
     _, adapted = synthesize(noisier)
     assert tube_cost(noisier, weights, adapted) >= tube_cost(system, weights, response) * (1 - 1e-9)
     assert tube_cost(noisier, weights, adapted) <= tube_cost(noisier, weights, response) * (1 + 1e-9)  # it is optimal
+
+
+@given(systems())
+def test_the_gain_gives_the_responses_of_the_inputs(system):
+    """u = K y, with y the measurements of the closed loop, for each noise. Also if the plan is only accurate to 1e-12,
+    as from another solver, and so not exactly triangular."""
+    _, response = synthesize(system)
+    xx, ux, xy, uy = response.matrices().values()
+    ZC = np.kron(np.eye(system.N + 1, k=-1), np.eye(system.ny)) @ block_diag(*system.C, np.zeros((system.ny, system.nx)))
+    for error in (0.0, 1e-12):
+        K = feedback_gain(xx + error, ux, xy, uy)
+        size = 1 + np.abs(K).max() * (1 + max(np.abs(xx).max(), np.abs(xy).max()))
+        np.testing.assert_allclose(K @ ZC @ xx, ux, atol=1e-8 * size)
+        np.testing.assert_allclose(K @ (np.eye(len(ZC)) + ZC @ xy), uy, atol=1e-8 * size)
 
 
 @given(policies(), st.data())
