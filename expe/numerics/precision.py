@@ -60,13 +60,13 @@ def solve(name: str, precision: str, rollouts: int) -> tuple[dict, dict]:
     seconds = time.perf_counter() - start
 
     fast, it = solver.fast_SLS_solver, solver.current_iteration
-    system, duals = fast.linear_system(), (np.nan_to_num(it["dual_eta"]), it["dual_eta_f"])
+    system, duals = fast.linear_system(), (np.nan_to_num(it.dual_eta), it.dual_eta_f)
     times = []
     for _ in range(REPEATS):
         start = time.perf_counter()
         response = fast.synthesize_tube(*duals)
         times.append(time.perf_counter() - start)
-    exact = LinearSystem.stack(*(it[f"{key}_list"] for key in "ABCEF"), m.G, m.Gf)
+    exact = LinearSystem.stack(*(getattr(it, f"{key}_list") for key in "ABCEF"), m.G, m.Gf)
 
     plan = Plan(solution.primal_x, solution.primal_u, *(solution[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
     evaluator = Evaluator(m, DISTURBANCES["uniform"], scenario.obstacles, scenario.position_dims)
