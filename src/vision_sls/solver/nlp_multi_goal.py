@@ -44,24 +44,7 @@ class NLP(SingleGoalNLP):
         lbg = self.solver_params['lbg']
         ubg = self.solver_params['ubg']
 
-        try:
-            sol = self.solver_nominal(x0=y0, p=x0, lbg=lbg, ubg=ubg)
-            
-            # Check solver status
-            solver_success = self._check_solver_status(sol)
-            
-            if solver_success:
-                self.solution['success'] = True
-                self._post_process_solution(sol)
-            else:
-                self.solution['success'] = False
-
-        except Exception as e:
-            self.solution['success'] = False
-            print(e)
-            return self.solution
-
-        return self.solution
+        return self._run(x0=y0, p=x0, lbg=lbg, ubg=ubg)
 
     def initialize_solver(self, goals: np.ndarray, obstacles: Obstacles) -> None:  # type: ignore[override]
         """

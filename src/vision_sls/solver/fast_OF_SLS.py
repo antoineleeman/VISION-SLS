@@ -16,6 +16,7 @@ from vision_sls.solver.tube import (
     MosekTube,
     RiccatiTube,
     SystemResponse,
+    TubeError,
     TubeSolver,
     TubeWeights,
     tube_cost,
@@ -40,6 +41,7 @@ class fast_OF_SLS(OCP_OF):
         self.solver_forward = QP(N, Q, R, m, Qf, obstacles, self.config.qp_solver)
         self.nominal_lbg = self.solver_forward.lbg
 
+        self.reason: str | None = None  # of the last failure
         self.current_iteration: dict[str, Any] = {}
         self.it_data: dict[int, dict[str, Any]] = {}
         self.reset_solver_to_zeros()
@@ -48,7 +50,7 @@ class fast_OF_SLS(OCP_OF):
         """Return the last iterate. It is usable if its status is CONVERGED or MAX_ITERATIONS."""
         self.initialize_backoff()
         table = IterationTable("it (fast-SLS)", "primal", "dual", "cost") if self.verbose else None
-        status = Status.MAX_ITERATIONS
+        status, self.reason = Status.MAX_ITERATIONS, None
 
         for i in range(self.config.fast_max_iterations):
             failure = self.forward_solve(x0, obstacles)
@@ -56,7 +58,11 @@ class fast_OF_SLS(OCP_OF):
                 status = failure
                 break
             self.evaluate_dual_eta()
-            self.backward_solve()
+            try:
+                self.backward_solve()
+            except TubeError as error:
+                status, self.reason = Status.NUMERICAL_FAILURE, str(error)
+                break
             self.update_tightening(obstacles, primal_pos)
 
             if self.check_convergence_socp():
@@ -76,7 +82,8 @@ class fast_OF_SLS(OCP_OF):
             it["cost"] = it["cost_tube"] + it["cost_nominal"]
         if self.verbose:
             print(f"Fast-SLS: {status.value} after {i + 1} iterations")
-        solution = {**self.current_iteration, "status": status, "iterations": i, "it_data": self.it_data.copy()}
+        solution = {**self.current_iteration, "status": status, "iterations": i, "it_data": self.it_data.copy(),
+                    "reason": self.reason}
         if status is not Status.CONVERGED:
             self.reset_solver_to_zeros()
         return solution
@@ -112,7 +119,8 @@ class fast_OF_SLS(OCP_OF):
         """Solve the QP for the plan, with the current tightening. Return why it failed, if it did."""
         solution = self.solver_forward.solve(x0, obstacles)
         if not solution["success"]:
-            return Status.INFEASIBLE if solution["infeasible"] else Status.QP_FAILED
+            self.reason = solution["reason"]
+            return solution["status"]
         it = self.current_iteration
         it["previous_primal_vec"] = it["primal_vec"]
         for key in ("primal_vec", "primal_x", "primal_u", "dual_vec", "dual_mu", "dual_mu_f"):
@@ -158,14 +166,25 @@ class fast_OF_SLS(OCP_OF):
         it["eta_f"] = it["dual_mu_f"] / sqrt_beta_f / 2.0
 
     def synthesize_unconstrained_tube(self) -> SystemResponse:
-        """Tube for the current dynamics if no constraint is active."""
+        """Tube for the current dynamics if no constraint is active. Raises a TubeError if there is none."""
         eta, eta_f = np.zeros((self.N, self.N, self.m.ni)), np.zeros((self.N + 1, self.m.ni_f))
-        return self.tube.solve(self.linear_system(), self.weights, eta, eta_f)
+        return self.synthesize_tube(eta, eta_f)
+
+    def synthesize_tube(self, eta: np.ndarray, eta_f: np.ndarray) -> SystemResponse:
+        """The only place that calls the backend, whichever it is: every failure becomes a TubeError."""
+        try:
+            response = self.tube.solve(self.linear_system(), self.weights, eta, eta_f)
+        except np.linalg.LinAlgError as error:
+            raise TubeError(str(error)) from error
+        invalid = [name for name, tensor in response.tensors().items() if not np.isfinite(tensor).all()]
+        if invalid:
+            raise TubeError(f"the tube is not finite, in {', '.join(invalid)}")
+        return response
 
     def backward_solve(self) -> None:
         """Synthesise the tube for the current duals."""
         it = self.current_iteration
-        it["response"] = self.tube.solve(self.linear_system(), self.weights, it["eta"], it["eta_f"])
+        it["response"] = self.synthesize_tube(it["eta"], it["eta_f"])
 
     def evaluate_tube_cost(self) -> float:
         return tube_cost(self.linear_system(), self.weights, self.current_iteration["response"])

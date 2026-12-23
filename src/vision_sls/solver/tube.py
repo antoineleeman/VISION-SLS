@@ -71,8 +71,14 @@ class SystemResponse:
         return {f"{name}_mat": SLS.convert_tensor_to_matrix(tensor) for name, tensor in self.tensors().items()}
 
 
+class TubeError(ArithmeticError):
+    """The backend found no tube. The plan and the problem may still be fine."""
+
+
 class TubeSolver(Protocol):
-    """Backend that minimises the tube cost plus the constraint duals eta [k, j, ni] and eta_f [j, ni_f]."""
+    """Backend that minimises the tube cost plus the constraint duals eta [k, j, ni] and eta_f [j, ni_f].
+
+    Raises a TubeError, or a LinAlgError, if it finds none."""
 
     def solve(self, system: LinearSystem, weights: TubeWeights, eta: np.ndarray,
               eta_f: np.ndarray) -> SystemResponse: ...

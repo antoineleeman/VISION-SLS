@@ -7,6 +7,7 @@ from scipy.linalg import block_diag
 from vision_sls.dyn.LTI import LTI
 from vision_sls.dyn.LTV import LTV
 from vision_sls.solver.ocp import OCP, Obstacles
+from vision_sls.solver.results import Status
 
 EPSILON = 1e-10  # small value to avoid numerical issues
 
@@ -67,16 +68,13 @@ class QP(OCP):
         # solvers crash on NaN or call the problem infeasible
         invalid = [name for name, value in problem.items() if np.isnan(float(ca.sumsqr(ca.DM(value))))]
         if invalid:
-            if self.verbose:
-                print(f"QP: not solved, NaN in {', '.join(invalid)}")
-            return {"success": False, "infeasible": False}
+            return self.failure(Status.NUMERICAL_FAILURE, f"not solved, NaN in {', '.join(invalid)}")
         sol = self.solver_qp(**problem)
         stats = self.solver_qp.stats()
         if not stats["success"]:
             reason = str(stats.get("return_status", "unknown"))
-            if self.verbose:
-                print(f"QP: {self.qp_solver_name} failed: {reason}")
-            return {"success": False, "infeasible": "infeasib" in reason.lower()}
+            return self.failure(Status.INFEASIBLE if "infeasib" in reason.lower() else Status.QP_FAILED,
+                                f"{self.qp_solver_name} failed: {reason}")
 
         self.solution['success'] = True
         # extract the solution
@@ -123,6 +121,11 @@ class QP(OCP):
 
         return self.solution
     
+    def failure(self, status: Status, reason: str) -> dict[str, Any]:
+        if self.verbose:
+            print(f"QP: {reason}")
+        return {"success": False, "status": status, "reason": f"QP: {reason}"}
+
     def init_A_mat(self, obstacles: Obstacles = ()) -> ca.DM:
         m = self.m
 

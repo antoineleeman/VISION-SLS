@@ -33,45 +33,22 @@ class NLP(OCP):
         lbg = self.solver_params['lbg']
         ubg = self.solver_params['ubg']
 
-        try:
-            sol = self.solver_nominal(x0=y0, p=np.concatenate([x0, xG]), lbg=lbg, ubg=ubg)
-            
-            # Check solver status
-            solver_success = self._check_solver_status(sol)
-            
-            if solver_success:
-                self.solution['success'] = True
-                self._post_process_solution(sol)
-            else:
-                self.solution['success'] = False
+        return self._run(x0=y0, p=np.concatenate([x0, xG]), lbg=lbg, ubg=ubg)
 
-        except Exception as e:
-            print(e)
-            self.solution['success'] = False
+    def _run(self, **problem: Any) -> dict[str, Any]:
+        """Call IPOPT. Without success, the solution has only the reason."""
+        try:
+            sol = self.solver_nominal(**problem)
+        except RuntimeError as error:  # of CasADi
+            self.solution = {"success": False, "reason": f"IPOPT: {error}"}
             return self.solution
-
+        stats = self.solver_nominal.stats()
+        if stats["success"]:
+            self.solution = {"success": True}
+            self._post_process_solution(sol)
+        else:
+            self.solution = {"success": False, "reason": f"IPOPT: {stats['return_status']}"}
         return self.solution
-
-    def _check_solver_status(self, sol: Any) -> bool:
-        """
-        Check the solver status and return True if successful, False otherwise.
-        """
-        try:
-            stats = self.solver_nominal.stats()
-            
-            # Check if solution exists and solver converged
-            if 'success' in stats:
-                return bool(stats['success'])
-            elif 'return_status' in stats:
-                status = stats['return_status']
-                # IPOPT successful statuses
-                return status in ['Solve_Succeeded', 'Solved_To_Acceptable_Level']
-            
-            # Fallback: check if we have a valid solution
-            return sol['x'] is not None and not np.isnan(float(sol['f']))
-        except Exception:
-            # If we can't get stats, assume failure
-            return False
 
     def _post_process_solution(self,sol: Any) -> None:
         sol_vec = np.array(sol['x'])

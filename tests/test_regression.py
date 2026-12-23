@@ -6,6 +6,7 @@ whether it is worse, or another one that is as good. The rollouts compare the fe
 After an intended change of the results: pytest -m regression --update-golden
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -80,6 +81,10 @@ def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_g
     task = make_scenario(ExperimentConfig(scenario, index=start))
     found = quality(task, plan)
     assert all(found[key] <= limit for key, limit in LIMITS.items()), found
+    record = json.loads((tmp_path / "data" / f"{name}.json").read_text())  # what the solver says of its plan
+    assert record["feasible"] and record["tube_converged"]
+    assert record["dynamics_error"] == pytest.approx(max(found["dynamics error"], found["start error"]), abs=1e-9)
+    assert record["max_constraint_violation"] == pytest.approx(max(found["constraint violation"], found["collision"]), abs=1e-9)
     config = ExperimentConfig(scenario, index=start, rollouts=20, simulator="model", perception="model", disturbance="uniform")
     rates = save_rollouts(config, tmp_path, name="rollouts", plan_name=name, frames=False)
     if "nonrobust" not in name:

@@ -6,6 +6,7 @@ import pytest
 from toy_models.integrator import Integrator
 
 from vision_sls.solver.qp import QP
+from vision_sls.solver.results import Status
 
 N = 25
 
@@ -67,7 +68,7 @@ def test_with_active_constraints_the_plan_is_the_optimum():
 
 def test_infeasible_start_is_reported():
     sol = solve(integrator(), np.array([20., 0.]))
-    assert not sol["success"] and sol["infeasible"]
+    assert not sol["success"] and sol["status"] is Status.INFEASIBLE
 
 
 @pytest.mark.parametrize("offset", [np.array([[0.], [0.1]]), np.array([[-0.2], [0.05]])])

@@ -25,7 +25,8 @@ def test_record_describes_the_run(run):
     assert record["config"] == {"scenario": "light-dark", "variant": "ours", "index": 0, "seed": 7, "rollouts": 20,
                                 "solver": {"tolerance": 0.002}, "controller": "sls", "simulator": None,
                                 "perception": None, "disturbance": None, "true_model": {}}
-    assert record["status"] == "converged"
+    assert record["status"] == "converged" and record["feasible"] and record["tube_converged"]
+    assert record["dynamics_error"] < 1e-7 and record["max_constraint_violation"] < 1e-3
     assert record["solver"]["tolerance"] == 0.002
     assert {"casadi", "numpy"} <= set(record["packages"])
     rollouts = json.loads((run / "data/rollout.json").read_text())
@@ -59,6 +60,14 @@ def test_no_plan_is_saved_without_convergence(run, tmp_path):
     assert json.loads(plan.with_suffix(".failed.json").read_text())["status"] == "max_iterations"
     assert plan.read_bytes() == b"of an earlier run"
     assert not plan.with_suffix(".json").exists()
+
+
+def test_an_infeasible_plan_is_saved_with_a_warning_if_asked(tmp_path, capsys):
+    options = ["--set", "max_iterations=2", "--set", "accept_unconverged=true"]
+    assert main(["light-dark", "ours", "0", *options, "--output", str(tmp_path)]) == 0
+    assert "light-dark is not feasible" in capsys.readouterr().err
+    record = json.loads((tmp_path / "data/light-dark.json").read_text())
+    assert not record["feasible"] and record["max_constraint_violation"] > 1e-3
 
 
 @pytest.mark.parametrize("arguments", [[], ["unknown"], ["light-dark", "unknown"], ["light-dark", "--set", "tolerance"],

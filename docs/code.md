@@ -1,6 +1,16 @@
 # The code
 
-`solver.solve(...)` returns an `SCPSolution`, with entries such as `solution.primal_x` or `solution["primal_x"]`. `success` means that there is a plan; check `solution.converged` before you rely on it. If the solver stopped at `max_iterations`, the plan may not follow the nonlinear dynamics exactly.
+`solver.solve(...)` returns an `SCPSolution`, with entries such as `solution.primal_x` or `solution["primal_x"]`. An invalid task raises a `ValueError` before solving; whatever happens after that is in the solution:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | how the solver stopped: `converged`; `max_iterations`, with the last plan; `infeasible`; `qp_failed`, the QP solver gave up, the problem may be feasible; `numerical_failure`, a singular matrix or NaN; `no_initial_trajectory`, from IPOPT |
+| `reason` | of a failure, in the words of the solver that failed |
+| `success` | there is a plan. Otherwise all its entries are missing, and `it_data` has the last iterates |
+| `feasible` | the plan follows the nonlinear dynamics and satisfies the tightened constraints, up to `feasibility_tolerance` |
+| `dynamics_error`, `max_constraint_violation` | the largest ones of the plan |
+
+These are different things. A plan that stopped at `max_iterations` can be feasible, and a converged one infeasible: the CE plan of light-dark is, as its tube is larger than the goal. A feasible plan is robust for the linearised system only, so whether the robot reaches the goal is for the rollouts to tell. The runner saves an infeasible plan with a warning, and all these fields in its record.
 
 `python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
 
