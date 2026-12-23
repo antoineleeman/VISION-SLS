@@ -58,7 +58,7 @@ def train_network(net, loss_fn, dataset, params):
                 optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
-                scheduler.step()
+            scheduler.step()  # once per epoch: its period is the number of epochs
             loss_train_mean = np.array(loss_curr).mean()
             with torch.no_grad():
                 losses_eval = []
