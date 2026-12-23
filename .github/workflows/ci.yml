@@ -18,18 +18,14 @@ jobs:
       - run: mypy || { mypy | sed 's/^/::error::/'; exit 1; }  # show the errors on the summary page
 
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: test (ubuntu-latest)  # required by the protection of main; macOS has its own workflow
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.10", cache: pip}
-      - if: runner.os == 'Linux'  # the default Linux wheel brings CUDA
-        run: pip install "torch==2.0.1" "torchvision==0.15.2" --index-url https://download.pytorch.org/whl/cpu
+      # the default Linux wheel brings CUDA
+      - run: pip install "torch==2.0.1" "torchvision==0.15.2" --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -c requirements.lock -e ".[perception,train,dev]"
-      - if: runner.os == 'Linux'  # PyBullet has no wheel for macOS: the camera tests are skipped there
-        run: pip install -c requirements.lock -e ".[images]"
+      - run: pip install -c requirements.lock -e ".[images]"
       - run: pytest

@@ -1,0 +1,16 @@
+name: macOS  # weekly: GitHub often has no free machine, and cancels the job after 15 minutes
+on:
+  schedule: [{cron: "0 5 * * 3"}]  # on Wednesdays
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.10", cache: pip}
+      - run: pip install -c requirements.lock -e ".[perception,train,dev]"  # PyBullet has no wheel for macOS: no camera tests
+      - run: pytest
