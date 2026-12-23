@@ -1,0 +1,18 @@
+name: Latest packages  # without requirements.lock: tells when a new release breaks something
+on:
+  schedule: [{cron: "0 5 * * 1"}]  # on Mondays
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.10"}
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[perception,train,images,dev]"
+      - run: pip list
+      - run: pytest

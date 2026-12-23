@@ -2,9 +2,12 @@
 
 import re
 import shlex
+import sys
 from pathlib import Path
 
 import pytest
+import yaml
+from packaging.requirements import Requirement
 
 from vision_sls.experiments import sweep
 from vision_sls.experiments.runner import PlanningError, parse
@@ -53,3 +56,35 @@ def test_scripts_exist():
         assert scripts, row
         for script in scripts:
             assert (ROOT / folder / script).is_file(), f"{folder}/{script}"
+
+
+def locked(platform):
+    """Version of each package in requirements.lock, on Python 3.10."""
+    lines = re.findall(r"^[\w.-]+==.*$", (ROOT / "requirements.lock").read_text(), flags=re.MULTILINE)
+    system = {"python_version": "3.10", "python_full_version": "3.10.0", "sys_platform": platform,
+              "platform_machine": "arm64" if platform == "darwin" else "x86_64", "extra": ""}
+    chosen = [r for r in map(Requirement, lines) if r.marker is None or r.marker.evaluate(system)]
+    assert len({r.name for r in chosen}) == len(chosen)  # one version each
+    return {r.name: str(r.specifier).removeprefix("==") for r in chosen}
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_lock_file_has_all_dependencies(platform):
+    if sys.version_info < (3, 11):
+        tomllib = pytest.importorskip("tomli")
+    else:
+        import tomllib
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    versions = locked(platform)
+    for text in sum(project["optional-dependencies"].values(), project["dependencies"]):
+        requirement = Requirement(text)
+        assert requirement.specifier.contains(versions[requirement.name.lower()]), text
+
+
+def test_macos_environment_has_the_versions_of_the_lock_file():
+    versions, (*conda, pip) = locked("darwin"), yaml.safe_load((ROOT / "environment-macos.yml").read_text())["dependencies"]
+    pinned = dict(re.split("==?", text) for text in [*conda, *pip["pip"]] if re.fullmatch(r"[\w-]+==?[\w.]+", text))
+    assert len(pinned) > 15
+    pinned.pop("python")
+    assert pinned.pop("pybullet") == "3.25" and versions["pybullet"] == "3.2.5"  # conda-forge writes 3.2.5 like this
+    assert pinned == {name: versions.get(name) for name in pinned}

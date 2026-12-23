@@ -12,7 +12,6 @@ dependencies:
   - pybullet=3.25      # no macOS wheel on PyPI
   - pip:
       - casadi==3.7.2  # 3.6.7 cannot load IPOPT on recent macOS
-      - control==0.10.2
       - cvxpy==1.6.6
       - dotmap==1.3.30
       - drake==1.12.0  # last arm64 wheel for Python 3.10

@@ -117,7 +117,8 @@ def test_expected_measurements_need_no_correction(case):
     x, N = policy.plan.nominal_x, policy.plan.horizon
     expected = np.stack([policy.C @ x[:, measured_step(t)] for t in range(N)])
     inputs = play(policy, np.broadcast_to(expected, measurements.shape))
-    np.testing.assert_array_equal(inputs, np.broadcast_to(policy.plan.nominal_u.T, inputs.shape))
+    rounding = 1e-12 * (1 + np.abs(policy.gain).max())  # C x is not computed in the same way here and in the policy
+    np.testing.assert_allclose(inputs, np.broadcast_to(policy.plan.nominal_u.T, inputs.shape), rtol=0, atol=rounding)
 
 
 @given(policies(), st.data())
