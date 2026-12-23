@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
+from vision_sls.control.sls import feedback_gain
 from vision_sls.util.SLS import SLS
 from scipy.linalg import block_diag
 
@@ -24,7 +25,7 @@ def check_output_feedback(solution_sls, x0, m, N, delay=False, axes=None):
         axes[idx].legend()
     
     # rollouts
-    K_mat = solution_sls["Phi_uy_mat"] - solution_sls["Phi_ux_mat"] @ np.linalg.inv(solution_sls["Phi_xx_mat"]) @ solution_sls["Phi_xy_mat"]
+    K_mat = feedback_gain(*(solution_sls[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
     for rollout in range(10):
         states = np.zeros((m.nx, N+1))
         states[:,0] = x0

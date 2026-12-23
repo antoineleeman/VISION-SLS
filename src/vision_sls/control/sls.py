@@ -1,6 +1,7 @@
 """Policies that follow a plan: output feedback from its system responses, or its nominal inputs."""
 
 import numpy as np
+from scipy.linalg import solve, solve_triangular
 
 from vision_sls.interfaces import Information, Observations, Plan
 
@@ -9,6 +10,20 @@ def measured_step(t: int) -> int:
     """The state measured at time step t. As in the planner, the measurement sees the state before, and the first
     one sees the initial state."""
     return max(t - 1, 0)
+
+
+def feedback_gain(Phi_xx: np.ndarray, Phi_ux: np.ndarray, Phi_xy: np.ndarray, Phi_uy: np.ndarray) -> np.ndarray:
+    """K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy, from the block matrices of a plan, without computing the inverse.
+
+    Phi_xx is lower triangular with ones on the diagonal: the noise of a step moves the state of that step by itself, and
+    no earlier one. So it is never singular, and forward substitution is enough. The SDP gives this structure only up to
+    its tolerance: then it takes a general solve.
+    """
+    if np.array_equal(np.triu(Phi_xx), np.eye(len(Phi_xx))):
+        states = solve_triangular(Phi_xx, Phi_xy, lower=True, unit_diagonal=True)
+    else:
+        states = solve(Phi_xx, Phi_xy)
+    return Phi_uy - Phi_ux @ states
 
 
 class SLSPolicy:
@@ -22,7 +37,7 @@ class SLSPolicy:
     def __init__(self, plan: Plan, C: np.ndarray, num_envs: int):
         """:param C: measurement matrix of the planner's model, gives the nominal measurements"""
         self.plan, self.C = plan, np.asarray(C)
-        self.gain = plan.Phi_uy - plan.Phi_ux @ np.linalg.inv(plan.Phi_xx) @ plan.Phi_xy
+        self.gain = feedback_gain(plan.Phi_xx, plan.Phi_ux, plan.Phi_xy, plan.Phi_uy)
         N, ny = plan.horizon, self.C.shape[0]
         self.expected = self.C @ plan.nominal_x[:, [measured_step(t) for t in range(N)]]
         self.innovation = np.zeros((num_envs, ny, N))
