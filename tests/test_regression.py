@@ -2,6 +2,8 @@
 
 Each plan must also be good by itself: a new stored plan cannot hide a worse solver. If a plan differs, the message says
 whether it is worse, or another one that is as good. The rollouts compare the feedback, and how well the closed loop does.
+The number of SCP iterations shows a solver that needs more steps to the same plan, on any computer. It does not show
+slower steps: see vision_sls.experiments.profiling.
 
 After an intended change of the results: pytest -m regression --update-golden
 """
@@ -22,6 +24,7 @@ from vision_sls.experiments.scenarios import make_scenario
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).parent / "golden"
 KEYS = ("nominal_traj", "nominal_input", "backoff", "backoff_f")
+ITERATIONS = GOLDEN / "iterations.json"  # of each stored plan
 ATOL = 1e-4  # a 1% change of the noise moves the plan by 1e-3, changing package versions by 1e-14
 
 # the hardware plan as the original code made it, with the OSQP of CasADi 3.7
@@ -67,6 +70,14 @@ def assert_same_plan(plan, golden, scenario):
                                *(f"  {key}: {new[key]:.6g}, {old[key]:.6g}" for key in new)]))
 
 
+def assert_no_more_iterations(name, count):
+    """At most 20% more than stored, or one: rounding may move the last ones, which only wait for the plan to settle."""
+    stored = json.loads(ITERATIONS.read_text())[name]
+    limit = max(stored + 1, stored * 6 // 5)
+    assert count <= limit, (f"the solver needs {count} iterations for {name}, {stored} before (limit {limit}). "
+                            f"If this is intended, change the number in {ITERATIONS.relative_to(ROOT)}")
+
+
 @pytest.mark.regression
 @pytest.mark.parametrize(("scenario", "script", "variant", "name"), CASES, ids=[case[3] for case in CASES])
 def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_golden):
@@ -92,9 +103,12 @@ def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_g
     states = np.load(tmp_path / "data" / "rollouts.npz")["rollout_states"][:2]
     if update_golden:
         np.savez_compressed(GOLDEN / f"{name}.npz", **{key: plan[key] for key in KEYS}, rollouts=states)
+        counts = json.loads(ITERATIONS.read_text()) | {name: record["iterations"]}
+        ITERATIONS.write_text(json.dumps(counts, indent=2, sort_keys=True) + "\n")
     golden = np.load(GOLDEN / f"{name}.npz")
     assert_same_plan(plan, golden, task)
     np.testing.assert_allclose(states, golden["rollouts"], atol=ATOL, rtol=0, err_msg="the plan is the same, the feedback is not")
+    assert_no_more_iterations(name, record["iterations"])
 
 
 # plans of the original code of the paper: not to be updated
@@ -121,3 +135,11 @@ def test_a_different_plan_is_described():
     plan["nominal_traj"][0, 5] += 0.01
     with pytest.raises(pytest.fail.Exception, match=r"nominal_traj: 0\.01(?s:.*)dynamics error: 0\.01"):
         assert_same_plan(plan, golden, task)
+
+
+def test_more_iterations_are_described():
+    stored = json.loads(ITERATIONS.read_text())
+    assert set(stored) == {case[3] for case in CASES}
+    assert_no_more_iterations("unicycle_of_perception_0", stored["unicycle_of_perception_0"])
+    with pytest.raises(AssertionError, match=r"the solver needs 1000 iterations(?s:.*)iterations\.json"):
+        assert_no_more_iterations("unicycle_of_perception_0", 1000)
