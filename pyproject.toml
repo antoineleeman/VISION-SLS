@@ -48,15 +48,16 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-# Real errors everywhere. The full set applies to tests now and to each package as it is redesigned.
-select = ["E4", "E7", "E9", "F", "I", "B", "NPY", "UP"]
+# Real errors everywhere, and the full set outside of the folders below. ERA finds commented-out code.
+select = ["E4", "E7", "E9", "ERA", "F", "I", "B", "NPY", "UP"]
 ignore = ["E741"]  # I is the identity
 
 [tool.ruff.lint.per-file-ignores]
-"{expe,src/vision_sls/dyn,src/vision_sls/perception_utils,src/vision_sls/util}/**" = ["E4", "E70", "E72", "E73", "E74", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
+"{expe,src/vision_sls/dyn}/**" = ["E4", "E70", "E72", "E73", "E74", "ERA", "F4", "F541", "F811", "F841", "I", "B", "NPY", "UP"]
+"{src/vision_sls/solver,tests}/**" = ["ERA"]
 
 [tool.mypy]
-files = ["src/vision_sls/util/table.py", "src/vision_sls/solver", "src/vision_sls/experiments",
+files = ["src/vision_sls/util", "src/vision_sls/perception_utils", "src/vision_sls/solver", "src/vision_sls/experiments",
          "src/vision_sls/dyn", "src/vision_sls/interfaces.py", "src/vision_sls/evaluation.py",
          "src/vision_sls/control", "src/vision_sls/simulation", "src/vision_sls/perception", "tests"]
 mypy_path = "src"
@@ -68,10 +69,6 @@ module = ["vision_sls.solver.*", "vision_sls.dyn.*", "vision_sls.control.*", "vi
           "vision_sls.interfaces"]
 disallow_untyped_defs = true  # every function has type annotations
 disallow_incomplete_defs = true
-
-[[tool.mypy.overrides]]
-module = "vision_sls.perception_utils.*"  # the training code, not redesigned yet
-follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 module = "pydrake.*"  # its type stubs do not parse

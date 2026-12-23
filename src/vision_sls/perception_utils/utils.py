@@ -1,12 +1,8 @@
-import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
-import torch.optim as optim
-import torch
-import numpy as np
 import sympy as sp
-from sympy import Matrix, Transpose, Poly
+import torch
 from sympy.polys.monomials import itermonomials
 from sympy.polys.orderings import monomial_key
+
 
 def dcn(x):
     return x.detach().cpu().numpy()
@@ -18,7 +14,7 @@ def gen_z_mon(n, deg):
     :param deg: degree of the polynomial
     :return: z_u: list of monomials
     """
-    x = list(sp.symbols('x[0:%d]' % n))
+    x = list(sp.symbols(f'x[0:{n}]'))
     x_rev = x.copy()
     x_rev.reverse()
     z_u = sorted(itermonomials(x, deg), key=monomial_key('grlex', x_rev))

@@ -1,8 +1,9 @@
+from itertools import product
+
+import matplotlib.pyplot as plt
+import numpy as np
 from shapely.geometry import Polygon
 from shapely.ops import triangulate, unary_union
-import numpy as np
-from itertools import product
-import matplotlib.pyplot as plt
 
 
 def minkowski_sum_polygons(pa, pb):

@@ -1,4 +1,7 @@
-from vision_sls.perception_utils.networks import *
+import torch
+from torchvision import transforms
+from vision_sls.perception_utils.networks import SupervisedDinoObservabilityLargeUnicycle
+from vision_sls.perception_utils.utils import dcn
 import numpy as np
 from pathlib import Path
 import yaml
@@ -11,7 +14,7 @@ import pybullet_data
 from pybullet_utils import bullet_client as bc
 import os
 from pybullet_envs.bullet import racecar
-from vision_sls.perception_utils.eval_dino import *
+from vision_sls.perception_utils.eval_dino import get_dino_v2_preprocess, load_dino_v2_model, patch_embed_forward
 # from torchvision import transforms
 import shutil
 import time

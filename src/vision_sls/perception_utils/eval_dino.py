@@ -1,16 +1,10 @@
 """
 DINO v2. https://github.com/facebookresearch/dinov2
 """
-import gc
-from pathlib import Path
-from typing import List, Tuple, Union
 
 import torch
-# from einops import rearrange
 from params_proto import PrefixProto, Proto
-from PIL import Image
 from torchvision import transforms
-# from torchvision import transforms as T
 from tqdm import tqdm
 
 # Use timm's names
@@ -21,12 +15,9 @@ _dino_v2_model_types = ["vits14", "vitsb14", "vitl14", "vitg14"]
 
 
 class DINOv2Args(PrefixProto):
-    # model_type: str = Proto("vits14", help="DINO v2 model to use.")
     model_type_l: str = Proto("vitl14", help="DINO v2 model to use.")
     model_type_g: str = Proto("vitg14", help="DINO v2 model to use.")
     batch_size: int = Proto(32, help="Batch size for DINO v2.")
-    # batch_size: int = Proto(128, help="Batch size for DINO v2.")
-    # batch_size: int = Proto(512, help="Batch size for DINO v2.")
 
 
 def _validate_dino_v2_args():
@@ -70,8 +61,8 @@ def get_dino_v2_preprocess(
     resize_size: int = 256,
     interpolation=transforms.InterpolationMode.BICUBIC,
     crop_size: int = 224,
-    mean: Tuple[float, float, float] = IMAGENET_DEFAULT_MEAN,
-    std: Tuple[float, float, float] = IMAGENET_DEFAULT_STD,
+    mean: tuple[float, float, float] = IMAGENET_DEFAULT_MEAN,
+    std: tuple[float, float, float] = IMAGENET_DEFAULT_STD,
     center_crop: bool = False,
 ) -> transforms.Compose:
     """Modified from: https://github.com/facebookresearch/dinov2/blob/main/dinov2/data/transforms.py#L78"""
@@ -99,18 +90,16 @@ def extract_dino_v2_features(images_pil, device: torch.device, model_size='vitg1
     preprocess = get_dino_v2_preprocess()
     tf = transforms.ToPILImage()
     images = torch.stack([preprocess(tf(image.permute(2, 0, 1))) for image in images_pil], dim=0).to(device)
-    # with logger.time("load_dino_v2_model"):
     model = load_dino_v2_model().to(device)
     # Monkey patch the patch embedding forward to remove patch size assert, so we can handle arbitrary image sizes
     model.patch_embed.forward = patch_embed_forward.__get__(model.patch_embed)
 
-    with torch.no_grad(): # , logger.time("dino_v2_forward_features")
+    with torch.no_grad():
         # Split into batches so we don't run OOM
         descriptors = []
         progress_bar = tqdm(total=len(images), desc="Extracting DINO v2 features")
         for i in range(0, len(images), DINOv2Args.batch_size):
             image_batch = images[i : i + DINOv2Args.batch_size].to(device)
-            # descriptors.append(model.forward_features(image_batch)["x_norm_patchtokens"].detach().cpu())
             descriptors.append(model.forward_features(image_batch)["x_norm_clstoken"].detach().cpu())
             progress_bar.update(image_batch.shape[0])
         descriptors = torch.cat(descriptors, dim=0)

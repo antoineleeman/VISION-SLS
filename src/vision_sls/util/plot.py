@@ -1,6 +1,8 @@
-from matplotlib import pyplot as plt
 import numpy as np
+from matplotlib import pyplot as plt
+
 from vision_sls.dyn.model import Model
+
 
 def plot_nominal_trajectory(m:Model, X, ax=None):
     """
@@ -11,7 +13,7 @@ def plot_nominal_trajectory(m:Model, X, ax=None):
         fig, ax = plt.subplots(1, 1, figsize=(10, 10))
     
     # plot the nominal trajectory
-    colors = plt.cm.viridis(np.linspace(0, 1, m.nx+2))
+    colors = plt.get_cmap('viridis')(np.linspace(0, 1, m.nx+2))
     time = np.arange(0, X.shape[1]) * m.dt
     for i in range(m.nx):
         ax.plot(time, X[i, :], color=colors[i +1])
@@ -26,7 +28,7 @@ def plot_input_nominal_trajectory(m:Model, U, ax=None):
     if ax is None:
         fig, ax = plt.subplots(1, 1, figsize=(10, 10))
 
-    colors = plt.cm.viridis(np.linspace(0, 1, m.nu+2))
+    colors = plt.get_cmap('viridis')(np.linspace(0, 1, m.nu+2))
     time = np.arange(0, U.shape[1]) * m.dt
     for i in range(m.nu):
         ax.plot(time, U[i, :], color=colors[i +1])
@@ -44,7 +46,7 @@ def plot_tube(m:Model, backoff, center, ax=None):
 
     time = np.arange(0, center.shape[1]) * m.dt
 
-    colors = plt.cm.viridis(np.linspace(0, 1, m.nx + 2))
+    colors = plt.get_cmap('viridis')(np.linspace(0, 1, m.nx + 2))
     for i in range(m.nx):
         lower_bound = center[i] - backoff[i] 
         upper_bound = center[i] + backoff[i] 
@@ -63,7 +65,7 @@ def plot_input_tube(m:Model, backoff, center, ax=None):
 
     time = np.arange(0, center.shape[1]) * m.dt
 
-    colors = plt.cm.viridis(np.linspace(0, 1, m.nu + 2))
+    colors = plt.get_cmap('viridis')(np.linspace(0, 1, m.nu + 2))
     for i in range(m.nu):
         lower_bound = center[i] - backoff[i] 
         upper_bound = center[i] + backoff[i] 

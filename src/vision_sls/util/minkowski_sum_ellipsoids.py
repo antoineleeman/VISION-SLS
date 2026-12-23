@@ -1,8 +1,8 @@
 import numpy as np
-from shapely.geometry import Polygon
-from shapely.ops import unary_union
 from matplotlib import pyplot as plt
 from matplotlib.patches import Polygon as MplPolygon
+from shapely.geometry import Polygon
+
 from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
 
 
@@ -34,7 +34,6 @@ def convert_ellipse_to_polygon(A_matrix, num_points=100):
     return Polygon(points_all)
 
 
-
 def resample_ellipse_points(ellipse_points, num_points):
     # Create a polygon from ellipse points
     P = Polygon(ellipse_points)
@@ -58,8 +57,6 @@ def minkowski_sum_ellipsoids(A_matrices, num_points=100, resample_points=100):
 
     # create a vector in the unit circle
     N = A_matrices.shape[0]
-    n = A_matrices.shape[1]
-    m = A_matrices.shape[2]
 
     #for each A_matrix, add a small epsilon identity matrix to make it non-degenerate
     A_matrices = A_matrices + 1e-6  # not in place, the caller's matrices must not change
@@ -96,8 +93,3 @@ if __name__ == "__main__":
     plt.title("Minkowski Sum of Ellipsoids")
     plt.grid(True)
     plt.show()
-
-    # # Plot the resulting Minkowski sum
-    # plt.figure()
-    # plt.plot(points[0, :], points[1, :], '-o', label="Minkowski Sum")
-    # plt.axis('equal')

@@ -1,5 +1,6 @@
 import numpy as np
 
+
 def quaternion_to_euler(q):
     """
     Convert quaternion [w, x, y, z] to ZYX Euler angles (roll, pitch, yaw)

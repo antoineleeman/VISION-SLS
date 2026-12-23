@@ -1,10 +1,10 @@
 import torch
-from torch.utils.data import Dataset, DataLoader
 from torch import nn
+from torch.utils.data import Dataset
+
 
 class CustomDataset(Dataset):
     def __init__(self, data_path, data_path_dino, device, z_dim, init_z=None):
-        # _, _, self.data_x = torch.load(data_path) # states
         if data_path_dino is None:
             self.data_x, self.data_z = torch.load(data_path)  # states
         else:
@@ -19,7 +19,6 @@ class CustomDataset(Dataset):
 
 class CustomDatasetDinoErr(Dataset):
     def __init__(self, data_path, err, device, z_dim, init_z=None):
-        # _, self.data_x = torch.load(data_path)  # states
         self.data_x, _ = torch.load(data_path)  # states
         self.data_err = err
 

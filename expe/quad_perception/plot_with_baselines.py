@@ -1,4 +1,4 @@
-from vision_sls.util.plot_3d import *
+from vision_sls.util.plot_3d import plot_3d_obstacles, plot_3d_rollout
 import os
 import numpy as np
 from matplotlib import pyplot as plt

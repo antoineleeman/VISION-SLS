@@ -2,7 +2,7 @@ import numpy as np
 from scipy.linalg import block_diag
 
 
-class SLS():
+class SLS:
     """
     Class that contains SLS related functions.
     """
@@ -24,7 +24,6 @@ class SLS():
         Takes as input a matrix of size (N n_x, N n_x) and returns its submatrices Phi_x^i,j.
         :return:
         """
-        # return Phi_x[i*self.nx:(i+1)*self.nx, j*self.nx:(j+1)*self.nx]
         raise NotImplementedError
 
     def get_submatrix_Phi_u(self, Phi_u, i, j):
@@ -32,7 +31,6 @@ class SLS():
         Takes as input a matrix of size (N n_x, N n_u) and returns its submatrices Phi_u^i,j.
         :return:
         """
-        # return Phi_u[i*self.nx:(i+1)*self.nx, j*self.nu:(j+1)*self.nu]
         raise NotImplementedError
 
     @staticmethod
@@ -73,7 +71,6 @@ class SLS():
         :return: tensor: The tensor.
         """
         return matrix.reshape(horizon, a, horizon, b).transpose(0, 2, 1, 3)
-        #test: np.allclose(Phi_xx_mat, SLS.convert_tensor_to_matrix(Phi_xx_mat.reshape(N+1, nx, N+1,nx).transpose(0,2,1, 3) ))
 
     @staticmethod
     def convert_tensor3_to_matrix(tensor):
@@ -175,12 +172,6 @@ class SLS():
         if tensor.ndim != 3:
             raise ValueError("Input tensor must be 3-dimensional.")
 
-        # vec = []
-        # shape = tensor.shape
-        # for ii in range(shape[0]):
-        #     for jj in range(shape[1]):
-        #         vec.append(tensor[ii, jj, :])
-        # return np.concatenate(vec, axis=0)
         return np.ascontiguousarray(tensor).ravel()
 
     @staticmethod
