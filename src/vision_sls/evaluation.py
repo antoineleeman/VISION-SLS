@@ -57,7 +57,9 @@ class Evaluator:
 
         errors = {name: np.linalg.norm(states[:, :, 1:] - plan.nominal_x[:, 1:], axis=1)
                   for name, states in (("feedback", closed), ("openloop", opened))}
-        return {"rollout_states": closed, "rollout_states_open": opened,
+        given = {"process_noise": np.stack([disturbance.process for disturbance in disturbances]),
+                 "sensor_noise": np.stack([disturbance.sensor for disturbance in disturbances])} if disturbances else {}
+        return {"rollout_states": closed, "rollout_states_open": opened, **given, **self.outcomes(closed),
                 **{f"{name}_error": error.sum() for name, error in errors.items()},
                 **{f"{name}_error_terminal": error[:, -1].sum() for name, error in errors.items()}}
 
@@ -105,6 +107,19 @@ class Evaluator:
 
     def metrics(self, states: np.ndarray) -> dict[str, float]:
         """Share of the rollouts that reach the goal region without collision, and that violate any constraint."""
+        outcomes = self.outcomes(states)
+        return {"success_rate": float(np.mean(outcomes["success"])), "violation_rate": float(np.mean(outcomes["violation"]))}
+
+    def definition(self) -> dict[str, Any]:
+        """What the metrics mean, for the record of a run."""
+        nx = self.model.nx
+        return {"success": "the last position is in the goal region, and no state is inside an obstacle",
+                "violation": "a state is outside its limits, the last one outside the goal region, or one inside an obstacle",
+                "goal_low": np.ravel(-self.model.gf[nx:]).tolist(), "goal_high": np.ravel(self.model.gf[:nx]).tolist(),
+                "position_dims": self.position_dims, "tolerance": TOLERANCE}
+
+    def outcomes(self, states: np.ndarray) -> dict[str, np.ndarray]:
+        """Of each rollout, see definition."""
         m = self.model
         nx, nu = m.nx, m.nu
         upper, lower = m.g[:nx], -m.g[nx + nu : 2 * nx + nu]
@@ -116,9 +131,8 @@ class Evaluator:
         for center, radius in self.obstacles:
             distance2 = np.sum((states[:, :2] - np.reshape(center, (1, 2, 1))) ** 2, axis=1)
             collides |= (distance2 <= radius**2 + 1e-4).any(axis=1)
-        return {"success_rate": float(np.mean(final_ok[:, :self.position_dims].all(axis=1) & ~collides)),
-                "violation_rate": float(np.mean(~path_ok | ~final_ok.all(axis=1) | collides))}
-
+        return {"success": final_ok[:, :self.position_dims].all(axis=1) & ~collides,
+                "violation": ~path_ok | ~final_ok.all(axis=1) | collides}
 
 
 def _converters(policy: Policy) -> tuple[Callable[[Observations], Observations], Callable[[Any], np.ndarray]]:

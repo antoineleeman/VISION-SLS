@@ -9,7 +9,7 @@ import pytest
 import yaml
 from packaging.requirements import Requirement
 
-from vision_sls.experiments import profiling, sweep
+from vision_sls.experiments import compare, profiling, sweep
 from vision_sls.experiments.runner import PlanningError, parse
 
 ROOT = Path(__file__).parents[1]
@@ -42,6 +42,8 @@ def test_command_is_accepted(command, tmp_path, monkeypatch):
     if module.endswith(".sweep"):
         assert sweep.main([*arguments, "--output", str(tmp_path)]) == 1  # every run is listed, none is planned
         assert len((tmp_path / "sweep.csv").read_text().splitlines()) > 1
+    elif module.endswith(".compare"):
+        assert len(compare.make_parser().parse_args(arguments).records) == 2
     elif module.endswith(".profiling"):
         parse(arguments, parser=profiling.make_parser())
     else:
