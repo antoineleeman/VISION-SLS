@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.linalg import solve_discrete_are
 
-from vision_sls.solver.parallel_riccati import generate_observer_Phi, generate_state_Phi
+from vision_sls.solver.parallel_riccati import generate_observer_Phi, generate_state_Phi, solve_positive_definite
 
 N, NX, NU, NY = 80, 3, 2, 2
 
@@ -52,3 +52,18 @@ def test_observer_converges_to_kalman_filter(system):
     E, F = 0.3 * np.eye(NX), 0.2 * np.eye(NY)
     *_, S = generate_observer_Phi(N, NX, NY, repeat(A, N), repeat(C, N), repeat(E, N + 1), repeat(F, N + 1))
     np.testing.assert_allclose(S[N, N], solve_discrete_are(A.T, C.T, E @ E.T, F @ F.T), rtol=1e-6)
+
+
+@pytest.mark.parametrize("n", [1, 2, 4, 6])
+def test_solve_positive_definite(n):
+    rng = np.random.default_rng(n)
+    root, rhs = rng.standard_normal((n, n)), rng.standard_normal((n, 3))
+    M = root @ root.T + 0.1 * np.eye(n)
+    solved, x = solve_positive_definite(M, rhs)
+    assert solved
+    np.testing.assert_allclose(x, np.linalg.solve(M, rhs), rtol=1e-10)
+
+    root[-1] = root[0]  # of rank n - 1, and nothing at all for n = 1
+    singular = root @ root.T if n > 1 else np.zeros((1, 1))
+    assert not solve_positive_definite(singular, rhs)[0]
+    assert not solve_positive_definite(-M, rhs)[0]

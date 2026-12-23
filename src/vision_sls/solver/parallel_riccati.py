@@ -15,7 +15,7 @@ def contiguous(x: Any, dtype: Any = np.float64) -> np.ndarray:
     return np.ascontiguousarray(x.full() if isinstance(x, ca.DM) else x, dtype=dtype)
 
 def check_gains(gains: np.ndarray, name: str) -> None:
-    """The parallel code swallows the error of a singular matrix, and leaves the gains that it did not compute as NaN."""
+    """The recursions stop at a singular matrix, and leave the gains that they did not compute as NaN."""
     failed = np.argwhere(~np.isfinite(gains))
     if len(failed):
         raise np.linalg.LinAlgError(f"the Riccati recursion of the {name} is singular, first at {tuple(map(int, failed[0][:2]))}")
@@ -25,13 +25,47 @@ def kernel(function: Any, parallel: bool) -> Callable:
     return function if parallel else function.py_func
 
 @njit(cache=True, fastmath=fast_math)
+def solve_positive_definite(M: np.ndarray, rhs: np.ndarray) -> tuple[bool, np.ndarray]:
+    """M^-1 rhs with Cholesky, for a small M, and whether M is positive definite to machine precision.
+
+    np.linalg.solve would raise an error, which parallel code cannot: depending on the thread library, it is lost or
+    crashes the caller.
+    """
+    n, tolerance = len(M), len(M) * np.finfo(M.dtype).eps
+    L, x = np.zeros_like(M), rhs.copy()
+    for j in range(n):
+        pivot = M[j, j]
+        for k in range(j):
+            pivot -= L[j, k] * L[j, k]
+        if pivot <= tolerance * abs(M[j, j]):
+            return False, x
+        L[j, j] = np.sqrt(pivot)
+        for i in range(j + 1, n):
+            entry = M[i, j]
+            for k in range(j):
+                entry -= L[i, k] * L[j, k]
+            L[i, j] = entry / L[j, j]
+    for column in range(x.shape[1]):
+        for i in range(n):
+            for k in range(i):
+                x[i, column] -= L[i, k] * x[k, column]
+            x[i, column] /= L[i, i]
+        for i in range(n - 1, -1, -1):
+            for k in range(i + 1, n):
+                x[i, column] -= L[k, i] * x[k, column]
+            x[i, column] /= L[i, i]
+    return True, x
+
+@njit(cache=True, fastmath=fast_math)
 def riccati_step(A: np.ndarray, B: np.ndarray, Cx: np.ndarray, Cu: np.ndarray,
-                 Sk: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+                 Sk: np.ndarray) -> tuple[bool, np.ndarray, np.ndarray]:
+    """Whether there is a gain, the gain and the next cost."""
     x = B.T @ Sk
     y = A.T @ Sk
-    K = -np.linalg.solve(Cu + x @ B, x @ A)
+    solved, gain = solve_positive_definite(Cu + x @ B, x @ A)
+    K = -gain
     S = Cx + y @ A + y @ B @ K
-    return K, S
+    return solved, K, S
 
 @njit(cache=True, fastmath=fast_math)
 def quad_form_diag(G: Any, eta_vec: np.ndarray) -> Any:
@@ -51,8 +85,10 @@ def get_state_feedback(K_feedback: np.ndarray, S_feedback: np.ndarray, N: int, A
             Cost_k = quad_form_diag(G, eta[kk, jj])
             Cost_k_xx = Cost_k[:nx, :nx] + Q_reg
             Cost_k_uu = Cost_k[nx:, nx:] + R_reg
-            K_feedback[kk, jj, :, :], S_feedback[kk, jj, :, :] = \
-                riccati_step(A[kk], B[kk], Cost_k_xx, Cost_k_uu, S_feedback[kk+1, jj])
+            solved, K, S = riccati_step(A[kk], B[kk], Cost_k_xx, Cost_k_uu, S_feedback[kk+1, jj])
+            if not solved:
+                break
+            K_feedback[kk, jj, :, :], S_feedback[kk, jj, :, :] = K, S
 
     return K_feedback, S_feedback
 
@@ -102,8 +138,10 @@ def generate_observer_feedback(L_obs: np.ndarray, S_obs: np.ndarray, N: int, A: 
 
     for jj in prange(1, N+1):
         for kk in range(1, jj+1):
-            L_obs[jj, kk, :, :], S_obs[jj, kk, :, :] \
-                = riccati_step(A[kk-1].T, C[kk-1].T, E[kk]@E[kk].T, F[kk]@F[kk].T, S_obs[jj, kk-1])
+            solved, L, S = riccati_step(A[kk-1].T, C[kk-1].T, E[kk]@E[kk].T, F[kk]@F[kk].T, S_obs[jj, kk-1])
+            if not solved:
+                break
+            L_obs[jj, kk, :, :], S_obs[jj, kk, :, :] = L, S
             
     return L_obs, S_obs
 
