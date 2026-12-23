@@ -96,5 +96,20 @@ Notes on single results:
 - **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the F1/10 comparison (Sec. VIII-A), the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
 
-Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`: configuration, outcome, commit and package versions. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
+Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
+
+## If your numbers differ
+
+The record has what went into a run: the settings and seed, the task (start, goal, obstacles, time step, horizon, integrator, delay of the measurement), the definition of success and violation, the commit and the files changed since, the package versions, the computer, and the hashes of the plan and the network weights. The `.npz` next to it has what came out, with the noise of every rollout and whether each succeeded. Compare yours with ours:
+
+```
+python -m vision_sls.experiments.compare mine/data/rollout_0.json theirs/data/rollout_0.json
+```
+
+It lists every difference in what went in, then the rates with their 95% intervals: with 50 rollouts, a measured 96% may be anything from 87% to 99%. If the noise is the same, it also compares the rollouts one by one, and tells at which step the first ones part. Look at the differences in that order: other settings, another definition of success, another plan, and only then versions and the computer.
+
+**Comparing controllers.** The noise depends only on the seed, the start and the disturbance, and is drawn before the simulation. So all controllers and variants meet the same noise, and `compare` on two of them counts the rollouts that only one of them solves, which tells more than two rates. Only the humanoid starts at the first state of its plan, which differs between plans by up to the solver's tolerance; `compare` then says that the starts differ.
+
+**What the seed does not fix.** Another computer, version or number of threads rounds differently. The plans in `tests` agree up to the solver's tolerance on macOS and Linux. The PyBullet images depend on the graphics driver, and DINOv2 on the device (its code and weights are fixed), so expect small differences in the rollouts with images.
+
 

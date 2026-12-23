@@ -1,6 +1,7 @@
 """From the simulated camera to the measurement, without DINOv2: a network that sees only the mean colour takes its
 place. The scenes render without a window, so that their images differ from those that the networks were trained on."""
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -54,6 +55,29 @@ def test_measurement_of_an_image(dino):
     image = np.full((512, 512, 3), (255, 51, 0), dtype=np.uint8)
     np.testing.assert_allclose(perception.measure(image, np.full(3, np.nan)), [0.9, 0.2, 0.0], atol=1e-6)
     assert perception.statistics()["avg_inference_time"] > 0
+
+
+def test_the_record_names_what_the_perception_depends_on(dino, monkeypatch, tmp_path):
+    monkeypatch.setattr(dino.torch.hub, "get_dir", lambda: str(tmp_path))
+    head = tmp_path / "head.pt"
+    perception = dino.DinoPerception(colour, "vitl14", "cpu", files=[head])
+    assert perception.provenance() == {"network": "dinov2_vitl14", "device": "cpu", "files": [head]}
+    weights = tmp_path / "checkpoints/dinov2_vitl14_pretrain.pth"
+    weights.parent.mkdir()
+    weights.touch()
+    assert perception.provenance()["files"] == [head, weights]
+
+
+@pytest.mark.parametrize("size", ["vitl14", "vitg14"])
+def test_the_version_of_dinov2_is_fixed(dino, monkeypatch, size):
+    from vision_sls.perception_utils import eval_dino
+
+    asked = []
+    network = dino.torch.nn.ModuleDict({"patch_embed": dino.torch.nn.Identity()})
+    monkeypatch.setattr(eval_dino.torch.hub, "load", lambda *names, **options: asked.append(names) or network)
+    eval_dino.load_dino_v2_model(size)
+    (repository, name), = asked
+    assert name == f"dinov2_{size}" and re.fullmatch(r"facebookresearch/dinov2:[0-9a-f]{40}", repository)
 
 
 def test_closed_loop_through_images(dino):

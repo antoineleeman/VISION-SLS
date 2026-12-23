@@ -14,7 +14,7 @@ import numpy as np
 from vision_sls.evaluation import Evaluator
 from vision_sls.experiments import components
 from vision_sls.experiments.config import VARIANTS, ExperimentConfig
-from vision_sls.experiments.record import file_hash, write_record
+from vision_sls.experiments.record import describe_task, file_hash, write_record
 from vision_sls.experiments.scenarios import DISTURBANCES, SCENARIOS, make_scenario
 from vision_sls.interfaces import Plan
 from vision_sls.simulation import true_model
@@ -50,7 +50,8 @@ def plan(config: ExperimentConfig, output: Path = Path("."), name: str | None = 
     if usable:
         path.parent.mkdir(parents=True, exist_ok=True)
         np.savez(path, **{key: np.array(solution[entry]) for key, entry in PLAN_ENTRIES.items()})
-    write_record(path.with_suffix(".json" if usable else ".failed.json"), config, solver=asdict(solver.config), status=solution.status.value,
+    write_record(path.with_suffix(".json" if usable else ".failed.json"), config, solver=asdict(solver.config),
+                 task=describe_task(scenario, config), status=solution.status.value,
                  iterations=None if solution.iterations is None else solution.iterations + 1, cost=solution.cost,
                  cost_nominal=solution.cost_nominal, cost_tube=solution.cost_tube, seconds=round(seconds, 3),
                  reason=solution.reason, feasible=solution.feasible, dynamics_error=solution.dynamics_error,
@@ -115,12 +116,15 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
         if renderer is not None:
             renderer.close()
     statistics: dict[str, Any] = getattr(perception, "statistics", dict)()
+    provenance: dict[str, Any] = getattr(perception, "provenance", dict)()
+    if "files" in provenance:
+        provenance["files"] = {file.name: file_hash(file) for file in provenance["files"]}
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, **result, **statistics)
     rates = evaluator.metrics(result["rollout_states"])
-    write_record(path.with_suffix(".json"), config, components=names, policy=policy.information.to_dict(), **rates,
-                 **statistics,
-                 plan_sha256=file_hash(plan_path), sha256=file_hash(path))
+    write_record(path.with_suffix(".json"), config, components=names, policy=policy.information.to_dict(),
+                 task=describe_task(scenario, config), metrics=evaluator.definition(), perception=provenance, **rates,
+                 **statistics, plan_sha256=file_hash(plan_path), sha256=file_hash(path))
     print(f"test {config.index}")
     print(f"success rate: {rates['success_rate']:.2%}")
     print(f"constraint violation rate: {rates['violation_rate']:.2%}")

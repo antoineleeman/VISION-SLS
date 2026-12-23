@@ -17,6 +17,8 @@ from tqdm import tqdm
 IMAGENET_DEFAULT_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_DEFAULT_STD = (0.229, 0.224, 0.225)
 
+# The code of DINOv2, at the version that the results were made with: the main branch changes
+_dino_v2_repository = "facebookresearch/dinov2:b8931f7bf91576930313be2c6d6af376033b35f0"
 _dino_v2_model_types = ["vits14", "vitsb14", "vitl14", "vitg14"]
 
 
@@ -36,10 +38,11 @@ def _validate_dino_v2_args():
 
 
 def load_dino_v2_model(model_type="vitg14") -> torch.nn.Module:
+    # skip_validation: PyTorch otherwise accepts only the last commit of a branch
     if model_type == "vitg14":
-        model = torch.hub.load("facebookresearch/dinov2", f"dinov2_{DINOv2Args.model_type_g}")
+        model = torch.hub.load(_dino_v2_repository, f"dinov2_{DINOv2Args.model_type_g}", skip_validation=True)
     elif model_type == "vitl14":
-        model = torch.hub.load("facebookresearch/dinov2", f"dinov2_{DINOv2Args.model_type_l}")
+        model = torch.hub.load(_dino_v2_repository, f"dinov2_{DINOv2Args.model_type_l}", skip_validation=True)
     else:
         raise NotImplementedError
     model.eval()
