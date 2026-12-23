@@ -31,11 +31,13 @@ On a TurtleBot 4 steering from its onboard camera, all 3 runs stayed inside the 
 
 ```
 git clone https://github.com/trustworthyrobotics/VISION-SLS.git && cd VISION-SLS
-conda env create -f safe-perception-sls.yml && conda activate safe-perception-sls   # Linux
-conda env create -f environment-macos.yml && conda activate vision-sls             # macOS (Apple silicon)
-pip install -e ".[dev,images]"     # leave out images to run the planners only, without PyBullet and DINOv2
+conda create -n vision-sls python=3.10 && conda activate vision-sls       # Linux
+conda env create -f environment-macos.yml && conda activate vision-sls    # macOS (Apple silicon)
+pip install -c requirements.lock -e ".[dev,images]"     # leave out images to run the planners only, without PyBullet and DINOv2
 pytest -m "not regression"         # a minute
 ```
+
+`requirements.lock` has the versions that the tests run with.
 
 ## Quick start
 
