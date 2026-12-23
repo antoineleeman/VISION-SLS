@@ -1,7 +1,7 @@
 """Run each planner script and compare its plan with a stored one.
 
 Each plan must also be good by itself: a new stored plan cannot hide a worse solver. If a plan differs, the message says
-whether it is worse, or another one that is as good.
+whether it is worse, or another one that is as good. The rollouts compare the feedback, and how well the closed loop does.
 
 After an intended change of the results: pytest -m regression --update-golden
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from vision_sls.experiments import ExperimentConfig
+from vision_sls.experiments import ExperimentConfig, save_rollouts
 from vision_sls.experiments.scenarios import make_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,13 +76,20 @@ def test_plan_matches_golden(scenario, script, variant, name, tmp_path, update_g
     run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)
     assert run.returncode == 0, run.stderr[-2000:]
 
-    plan = np.load(tmp_path / "data" / f"{name}.npz")
-    task = make_scenario(ExperimentConfig(scenario, index=1 if name.endswith("_1") else 0))
+    plan, start = np.load(tmp_path / "data" / f"{name}.npz"), 1 if name.endswith("_1") else 0
+    task = make_scenario(ExperimentConfig(scenario, index=start))
     found = quality(task, plan)
     assert all(found[key] <= limit for key, limit in LIMITS.items()), found
+    config = ExperimentConfig(scenario, index=start, rollouts=20, simulator="model", perception="model", disturbance="uniform")
+    rates = save_rollouts(config, tmp_path, name="rollouts", plan_name=name, frames=False)
+    if "nonrobust" not in name:
+        assert rates == {"success_rate": 1.0, "violation_rate": 0.0}
+    states = np.load(tmp_path / "data" / "rollouts.npz")["rollout_states"][:2]
     if update_golden:
-        np.savez_compressed(GOLDEN / f"{name}.npz", **{key: plan[key] for key in KEYS})
-    assert_same_plan(plan, np.load(GOLDEN / f"{name}.npz"), task)
+        np.savez_compressed(GOLDEN / f"{name}.npz", **{key: plan[key] for key in KEYS}, rollouts=states)
+    golden = np.load(GOLDEN / f"{name}.npz")
+    assert_same_plan(plan, golden, task)
+    np.testing.assert_allclose(states, golden["rollouts"], atol=ATOL, rtol=0, err_msg="the plan is the same, the feedback is not")
 
 
 # plans of the original code of the paper: not to be updated

@@ -1,7 +1,11 @@
 import os
+import sys
 
 import pytest
 from hypothesis import settings
+
+if sys.platform == "darwin":  # with pip, Numba and PyTorch bring an OpenMP library each, and cannot both use theirs
+    os.environ.setdefault("NUMBA_THREADING_LAYER", "workqueue")
 
 # the same examples at each run of CI, new ones elsewhere; no time limit, as the first example compiles the recursions
 settings.register_profile("tests", max_examples=50, deadline=None, derandomize="CI" in os.environ)

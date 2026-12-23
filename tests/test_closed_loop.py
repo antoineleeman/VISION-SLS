@@ -31,13 +31,13 @@ class ClosedLoop:
                          *(solution[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
         self.evaluator = Evaluator(self.m, None, scenario.obstacles, scenario.position_dims)
 
-    def run_nonlinear(self, noise):
+    def run_nonlinear(self, noise, sensor=None):
         """:param noise: per run, w [N + 1, nw] with the one of the initial state first, and v [N, nv]"""
         policy = SLSPolicy(self.plan, self.m.C, len(noise))
         starts = [self.scenario.x0 + self.E[0] @ w[0] for w, _ in noise]
         disturbances = [Disturbance(process=w[1:].T, sensor=v.T) for w, v in noise]
         return self.evaluator.simulate(self.plan.horizon, policy, starts, disturbances, ModelSimulator(self.m),
-                                       ModelSensor(self.m))
+                                       sensor or ModelSensor(self.m))
 
     def run_linear(self, noise):
         """With the same controller, on the system that the tube was computed for, in deviations from the plan:
@@ -107,6 +107,28 @@ def test_the_nonlinear_robot_fulfils_the_task_under_noise(loop):
     """Reaches the goal, without collision or violated constraint. The tube does not guarantee it: it is linear."""
     states = loop.run_nonlinear(loop.random_noise(100))
     assert loop.evaluator.metrics(states) == {"success_rate": 1.0, "violation_rate": 0.0}
+
+
+class LateSensor(ModelSensor):
+    """Gives each of count environments its measurement some steps late, and the first one until then."""
+
+    def __init__(self, model, count, steps):
+        super().__init__(model)
+        self.count, self.steps, self.made = count, steps, []
+
+    def measure(self, observation, noise):
+        self.made.append(super().measure(observation, noise))
+        call = len(self.made) - 1
+        return self.made[max(call - self.steps * self.count, call % self.count)]
+
+
+def test_the_controller_copes_with_measurements_one_step_late(loop):
+    """On top of the delay of one step that it is made for. With two, constraints are violated: nothing tells the
+    controller that a measurement is late."""
+    noise = loop.random_noise(100)
+    rates = [loop.evaluator.metrics(loop.run_nonlinear(noise, LateSensor(loop.m, 100, steps))) for steps in (0, 1, 2)]
+    assert rates[0] == rates[1] == {"success_rate": 1.0, "violation_rate": 0.0}
+    assert rates[2]["violation_rate"] > 0.5
 
 
 NO_FEEDBACK = {"nominal_x": np.zeros((2, 6)), "nominal_u": np.zeros((2, 5)), "Phi_xx": np.eye(12),
