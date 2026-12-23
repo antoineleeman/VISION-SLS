@@ -143,6 +143,9 @@ def _converters(policy: Policy) -> tuple[Callable[[Observations], Observations],
     import torch
 
     def to_torch(observations: Observations) -> Observations:
+        if torch.device(device).type == "mps":  # Apple GPUs have no float64
+            observations = {name: value.astype(np.float32) if value.dtype == np.float64 else value
+                            for name, value in observations.items()}
         return {name: torch.as_tensor(value, device=device) for name, value in observations.items()}
 
     def to_numpy(inputs: Any) -> np.ndarray:
