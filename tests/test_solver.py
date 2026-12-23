@@ -341,6 +341,20 @@ def test_a_tube_that_fails_is_a_numerical_failure(failure, parallel, reason, cal
     assert sol.primal_x is None and "Phi_xx" not in sol  # nothing that could be used by mistake
 
 
+def test_the_reported_cost_is_that_of_the_distance_to_the_goal():
+    """Moving the start, the goal and the limits together changes nothing: light-dark is the same everywhere but for its
+    noise, which the certainty-equivalent plan ignores."""
+    shift, plans = np.array([0.5, 0.25]), []
+    for offset in (np.zeros(2), shift):
+        m, solver = make_solver(certainty_equivalent=True, non_robust=True)
+        limits = np.concatenate([offset, np.zeros(2), -offset, np.zeros(2)])
+        m.g, m.gf = m.g + limits, m.gf + np.concatenate([offset, -offset])
+        plans.append(solver.solve(X0 + offset, offset))
+    assert all(plan.converged for plan in plans)
+    np.testing.assert_allclose(plans[1].primal_x - shift[:, None], plans[0].primal_x, atol=1e-6)
+    assert plans[1].cost_nominal == pytest.approx(plans[0].cost_nominal, rel=1e-6)
+
+
 def test_errors_of_a_plan():
     m, solver = make_solver()
     sol, obstacle = solver.solve(X0), (np.array([5.0, 5.0]), 0.5)

@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 
+from vision_sls.evaluation import TOLERANCE, Evaluator
 from vision_sls.experiments import ExperimentConfig, compare
 from vision_sls.experiments.record import file_hash
 from vision_sls.experiments.runner import main
@@ -89,6 +90,24 @@ def test_another_definition_of_success_is_found(runs, tmp_path, capsys):
     changed.with_suffix(".npz").write_bytes(runs["ours"].with_suffix(".npz").read_bytes())
     compare.main([str(runs["ours"]), str(changed)])
     assert "metrics.tolerance: 0.001  |  0.1" in capsys.readouterr().out
+
+
+def test_close_states_with_another_outcome_are_not_the_same(tmp_path, capsys):
+    """0.2 mm apart, on both sides of the edge of the goal."""
+    scenario = make_scenario(ExperimentConfig("light-dark"))
+    m, evaluator, paths = scenario.model, Evaluator(scenario.model, scenario.sample), []
+    for name, side in (("inside", -1e-4), ("outside", 1e-4)):
+        states = np.zeros((2, m.nx, scenario.N + 1))
+        states[0, 0, -1] = m.gf[0] + TOLERANCE + side
+        outcomes = evaluator.outcomes(states)
+        assert outcomes["success"].tolist() == [name == "inside", True]
+        paths.append(tmp_path / f"{name}.json")
+        paths[-1].write_text(json.dumps({"config": {"rollouts": 2}, **evaluator.metrics(states)}))
+        np.savez(paths[-1].with_suffix(".npz"), rollout_states=states, process_noise=np.zeros((2, 2, 20)),
+                 sensor_noise=np.zeros((2, 2, 20)), **outcomes)
+    assert compare.main([str(path) for path in paths]) == 1
+    assert "they do not all end the same" in capsys.readouterr().out
+    assert compare.main([str(paths[0])] * 2) == 0
 
 
 def test_runs_without_stored_noise_can_be_compared(runs, tmp_path, capsys):

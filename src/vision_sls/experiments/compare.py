@@ -69,7 +69,7 @@ def paired(one: np.ndarray, other: np.ndarray) -> str:
 
 
 def compare(one: Path, other: Path) -> bool:
-    """Print the comparison. Return whether both runs have the same results."""
+    """Print the comparison. Return whether both runs have the same results: states, success and violation of each rollout."""
     records = [json.loads(path.read_text()) for path in (one, other)]
     for path, record in zip((one, other), records, strict=True):
         if "success_rate" not in record:
@@ -100,8 +100,11 @@ def compare(one: Path, other: Path) -> bool:
         print(f"  Not comparable one by one: {reason}.")
         return False
     print(f"  The noise and the starts of the first {count} rollouts are the same.")
+    agree = True
     for name in ("success", "violation"):
-        print(f"  {name}: {paired(*(result[name][:count] for result in results))}")
+        first, second = (result[name][:count] for result in results)
+        agree = agree and np.array_equal(first, second)
+        print(f"  {name}: {paired(first, second)}")
     a, b = (result["rollout_states"][:count] for result in results)
     if a.shape != b.shape:
         print(f"  The states have shape {a.shape} and {b.shape}.")
@@ -114,7 +117,10 @@ def compare(one: Path, other: Path) -> bool:
         apart = gap > MOVED
         step = int(np.argmax(apart.any(axis=0)))
         print(f"  {np.sum(apart.any(axis=1))} rollouts differ by more than {MOVED}, first number {np.argmax(apart[:, step])} at step {step}.")
-    return bool(gap.max() <= MOVED and counts[0] == counts[1])
+    elif not agree:
+        print("  But they do not all end the same: see success and violation. Such a rollout is at the edge of the goal, a limit "
+              "or an obstacle, or the runs define success differently.")
+    return bool(gap.max() <= MOVED and agree and counts[0] == counts[1])
 
 
 def make_parser() -> argparse.ArgumentParser:
