@@ -29,6 +29,10 @@ class DinoPerception:
     The sensor noise drawn by the simulation is ignored: the network brings its own.
     """
 
+    # images that go through DINOv2 at once. With 1, avg_inference_time is what a robot with one camera would wait for. On an
+    # M1, 8 give the same measurements in 20% less time per image, and more give nothing; other GPUs may gain more
+    batch_size = 1
+
     def __init__(self, head: torch.nn.Module, backbone: str, device: str, bias: np.ndarray | float = 0.0,
                  files: Sequence[Path] = ()):
         """
@@ -51,13 +55,16 @@ class DinoPerception:
         with torch.no_grad():
             return self.dino.forward_features(batch.to(self.device))["x_norm_clstoken"].detach().cpu()
 
-    def measure(self, observation: np.ndarray, noise: np.ndarray) -> np.ndarray:
-        """:param observation: RGB image, [height, width, 3] of uint8"""
-        start = time.perf_counter()
-        descriptor = self.features(torch.from_numpy(np.array([observation])).to(self.device))
-        measurement = dcn(self.head(descriptor.to(self.device)))[0] - self.bias
-        self.inference_times.append(time.perf_counter() - start)
-        return measurement
+    def measure(self, observations: Sequence[np.ndarray], noise: np.ndarray) -> np.ndarray:
+        """:param observations: RGB images, [height, width, 3] of uint8"""
+        measurements = []
+        for first in range(0, len(observations), self.batch_size):
+            images = np.array(observations[first:first + self.batch_size])
+            start = time.perf_counter()
+            descriptors = self.features(torch.from_numpy(images).to(self.device))
+            measurements.append(dcn(self.head(descriptors.to(self.device))) - self.bias)
+            self.inference_times += [(time.perf_counter() - start) / len(images)] * len(images)
+        return np.concatenate(measurements)
 
     @classmethod
     def parking_lot(cls, assets: Path, C: np.ndarray, offset: np.ndarray, device: str | None = None) -> "DinoPerception":

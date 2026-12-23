@@ -1,10 +1,20 @@
+from collections.abc import Callable
 from typing import TypeAlias
+
 import numpy as np
 import casadi as ca
 
 # A state, an input, a disturbance or a measurement: numbers from the simulator (which may come back as a ca.DM), or
 # CasADi's MX symbols from the solver, which differentiates the result. Not SX: CasADi cannot mix it with MX.
 Vector: TypeAlias = np.ndarray | ca.DM | ca.MX
+
+
+def by_rows(function: ca.Function) -> Callable[..., np.ndarray]:
+    """A CasADi function on batches with one row per robot. It computes a matrix column by column, as if called for each."""
+    def batched(*arguments: np.ndarray) -> np.ndarray:
+        return np.array(function(*(np.asarray(argument).T for argument in arguments))).T
+
+    return batched
 
 
 class Model:
@@ -64,6 +74,23 @@ class Model:
             x_p = x + (1 / 6) * (k_1 + 2 * k_2 + 2 * k_3 + k_4) * h
         
         return x_p
+
+    def batched_step(self) -> Callable[..., np.ndarray]:
+        """ddyn for many robots at once: from states [n, nx], inputs [n, nu] and disturbances [n, nw] to states [n, nx].
+
+        CasADi compiles it with the present coefficients of the model: later changes have no effect.
+        """
+        x, u, w = ca.MX.sym("x", self.nx), ca.MX.sym("u", self.nu), ca.MX.sym("w", self.nw)
+        return by_rows(ca.Function("step", [x, u, w], [self.ddyn(x, u, w, self.dt)]))
+
+    def batched_measurement(self) -> Callable[..., np.ndarray]:
+        """The measurement equation for many robots at once: from [n, nx] and noise [n, nv] to [n, ny]. See batched_step."""
+        x, v = ca.MX.sym("x", self.nx), ca.MX.sym("v", self.nv)
+        return by_rows(ca.Function("measurement", [x, v], [self.measurement(x, v)]))
+
+    def measurement(self, x: Vector, v: Vector) -> Vector:
+        """What the sensor measures at a state, with noise v; C x without noise."""
+        raise NotImplementedError(f"{type(self).__name__} has no measurement")
 
     def remove_constraints(self) -> None:
         # todo add check on constraint existence

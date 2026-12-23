@@ -76,22 +76,19 @@ class Evaluator:
         states[:, :, 0] = starts
         policy.reset(np.arange(count))
         to_policy, from_policy = _converters(policy)
+        process, sensor = (np.stack([getattr(disturbance, name) for disturbance in disturbances]) if count else
+                           np.zeros((0, 0, N)) for name in ("process", "sensor"))  # [num_envs, nw or nv, N]
         for t in range(N):
             observations: Observations = {}
             if observes & {"measurement", "image"}:
-                measured = states[:, :, measured_step(t)]
-                failed = ~np.isfinite(measured).all(axis=1)
-                seen = [simulator.observe(np.zeros(nx) if failed[env] else measured[env]) for env in range(count)]
+                measured = states[:, :, measured_step(t)].copy()
+                measured[~np.isfinite(measured).all(axis=1)] = 0.0
+                seen = simulator.observe(measured)
                 if observer is not None:
                     for env, observation in enumerate(seen):
                         observer(env, t, observation)
                 if "measurement" in observes:
-                    values = [np.ravel(perception.measure(seen[env], disturbances[env].sensor[:, t])) for env in range(count)]
-                    for env, value in enumerate(values):
-                        if value.shape != (self.model.ny,):
-                            raise ValueError(f"the perception returned {value.size} values for environment {env} at step {t}, "
-                                             f"expected {self.model.ny}")
-                    observations["measurement"] = np.stack(values)
+                    observations["measurement"] = self.stacked(perception.measure(seen, sensor[:, :, t]), count, t)
                 if "image" in observes:
                     if np.ndim(seen[0]) != 3:
                         raise ValueError("the policy observes images, but the simulator renders none")
@@ -101,9 +98,24 @@ class Evaluator:
             inputs = from_policy(policy.act(to_policy(observations)))
             if inputs.shape != (count, nu):
                 raise ValueError(f"the policy returned inputs of shape {inputs.shape}, expected {(count, nu)}")
-            for env in range(count):
-                states[env, :, t + 1] = simulator.step(states[env, :, t], inputs[env], disturbances[env].process[:, t])
+            following = simulator.step(states[:, :, t], inputs, process[:, :, t])
+            if np.shape(following) != (count, nx):
+                raise ValueError(f"the simulator returned states of shape {np.shape(following)}, expected {(count, nx)}")
+            states[:, :, t + 1] = following
         return states
+
+    def stacked(self, measurements: Any, count: int, t: int) -> np.ndarray:
+        """As one array [num_envs, ny]. A perception may also return a list, in which some are missing or incomplete."""
+        ny = self.model.ny
+        if isinstance(measurements, np.ndarray) and measurements.shape == (count, ny):
+            return measurements
+        if len(measurements) != count:
+            raise ValueError(f"the perception returned {len(measurements)} measurements at step {t}, expected {count}")
+        for env, value in enumerate(measurements):
+            if np.size(value) != ny:
+                raise ValueError(f"the perception returned {np.size(value)} values for environment {env} at step {t}, "
+                                 f"expected {ny}")
+        return np.stack([np.ravel(value) for value in measurements])
 
     def metrics(self, states: np.ndarray) -> dict[str, float]:
         """Share of the rollouts that reach the goal region without collision, and that violate any constraint."""

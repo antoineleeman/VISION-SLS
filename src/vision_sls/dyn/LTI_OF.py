@@ -13,7 +13,7 @@ class LTI_OF(LTI):
         self.F: Any = None  # measurement noise y = Cx + Fw
         super().__init__()
 
-    def measurement(self, x: Vector) -> Vector:
+    def measurement(self, x: Vector) -> Vector:  # type: ignore[override]  # linear: without noise
         return self.C @ x
 
     def assign_dimensions(self) -> None:

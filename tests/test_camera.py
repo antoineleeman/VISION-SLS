@@ -53,7 +53,8 @@ def test_measurement_of_an_image(dino):
     """The colours arrive in order and normalised, the bias is taken off, and the drawn noise is not used."""
     perception = dino.DinoPerception(colour, "vitl14", "cpu", bias=np.array([0.1, 0.0, 0.0]))
     image = np.full((512, 512, 3), (255, 51, 0), dtype=np.uint8)
-    np.testing.assert_allclose(perception.measure(image, np.full(3, np.nan)), [0.9, 0.2, 0.0], atol=1e-6)
+    found = perception.measure([image, image[:, :, ::-1]], np.full((2, 3), np.nan))
+    np.testing.assert_allclose(found, [[0.9, 0.2, 0.0], [-0.1, 0.2, 1.0]], atol=1e-6)
     assert perception.statistics()["avg_inference_time"] > 0
 
 

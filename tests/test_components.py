@@ -52,12 +52,12 @@ class StillSimulator:
     def initial_state(self, x0, deviation):
         return self.inner.initial_state(x0, deviation)
 
-    def step(self, state, u, w):
-        return self.inner.step(state, u, np.zeros_like(w))
+    def step(self, states, inputs, disturbances):
+        return self.inner.step(states, inputs, np.zeros_like(disturbances))
 
-    def observe(self, state):
-        self.observed.append(state.copy())
-        return state
+    def observe(self, states):
+        self.observed.append(states.copy())
+        return states
 
     def close(self):
         pass
@@ -75,9 +75,9 @@ def test_without_disturbance_both_policies_follow_the_plan(stored):
                                               ModelSensor(m), count=2, seed=0)
     for key in ("rollout_states", "rollout_states_open"):
         np.testing.assert_allclose(result[key], np.broadcast_to(plan.nominal_x, result[key].shape), atol=1e-6)
-    assert len(simulator.observed) == 2 * plan.horizon  # the open loop observes nothing
+    assert np.shape(simulator.observed) == (plan.horizon, 2, m.nx)  # the open loop observes nothing
     # at the first two steps, each environment sees its initial state
-    np.testing.assert_array_equal(simulator.observed[0], simulator.observed[2])
+    np.testing.assert_array_equal(simulator.observed[0], simulator.observed[1])
 
 
 def test_partial_reset_restarts_only_those_environments(stored):

@@ -72,7 +72,9 @@ A controller follows the `Policy` protocol: `reset(env_ids)` restarts some envir
 | PyTorch, CPU, float64 | 0.04 ms | 0.04 ms | 0.05 ms | 0.13 ms | 1.9 ms | 15 ms |
 | PyTorch, Apple GPU, float32 | 0.85 ms | 0.89 ms | 0.88 ms | 0.92 ms | 1.2 ms | 5.4 ms |
 
-So the GPU only pays off from about 10,000 environments, or if the measurements are already on it. The rollouts of this repository do not need it: their simulator and measurement equation compute one environment after the other on the CPU and take 98% of the time without images, and DINOv2 and the rendering nearly all of it with them.
+So the GPU only pays off from about 10,000 environments, or if the measurements are already on it. The rollouts of this repository do not need it: without images, the robot and the measurement equation take nearly all of the time, on the CPU, and with images DINOv2 and the rendering do.
+
+The simulator and the perception also take all environments at once, one row each. CasADi compiles the equations of the model for that (`Model.batched_step`, `Model.batched_measurement`), so a new model has nothing to add. One step of 500 quadrotors without images takes 18 ms on an M1, against 620 ms one after the other. Images are still rendered one by one, and DINOv2 takes `DinoPerception.batch_size` of them at a time, 1 by default.
 
 `requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests with them: every change on Linux, and `main` on macOS every Wednesday. Another workflow tests with the latest versions every Monday. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
 

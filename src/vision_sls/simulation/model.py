@@ -2,6 +2,7 @@
 
 import copy
 from collections.abc import Callable, Mapping
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -34,7 +35,8 @@ def true_model(model: Any, parameters: Mapping[str, Any]) -> Any:
 
 
 class ModelSimulator:
-    """Steps the model's discretised dynamics. The sensor sees the state, or the image of a camera if one is given."""
+    """Steps the model's discretised dynamics, all environments at once. The sensor sees the states, or images if a camera
+    is given, which renders one after the other. The coefficients of the model must not change after the first step."""
 
     def __init__(self, model: Any, camera: Callable[[np.ndarray], Any] | None = None):
         """:param camera: renders the image seen at a state, see vision_sls.simulation.pybullet"""
@@ -46,12 +48,15 @@ class ModelSimulator:
             state += self.model.E_init @ deviation
         return state
 
-    def step(self, state: np.ndarray, u: np.ndarray, w: np.ndarray) -> np.ndarray:
-        m = self.model
-        return np.ravel(m.ddyn(state, u, w, m.dt))
+    @cached_property
+    def dynamics(self) -> Callable[..., np.ndarray]:
+        return self.model.batched_step()
 
-    def observe(self, state: np.ndarray) -> Any:
-        return state if self.camera is None else self.camera(state)
+    def step(self, states: np.ndarray, inputs: np.ndarray, disturbances: np.ndarray) -> np.ndarray:
+        return self.dynamics(states, inputs, disturbances)
+
+    def observe(self, states: np.ndarray) -> Any:
+        return states if self.camera is None else [self.camera(state) for state in states]
 
     def close(self) -> None:
         close = getattr(self.camera, "close", None)
