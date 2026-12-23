@@ -56,7 +56,7 @@ class TubeCostModel:
 
     def quadratize(self, plan: np.ndarray, response: SystemResponse) -> tuple[ca.DM, ca.DM]:
         # each block column by column, as CasADi stores it
-        blocks = [tensor.transpose(0, 1, 3, 2).ravel() for tensor in (response.xx, response.ux, response.xy, response.uy)]
+        blocks = [tensor.transpose(0, 1, 3, 2).ravel().astype(float) for tensor in (response.xx, response.ux, response.xy, response.uy)]
         hessian = np.array(self.hessian_fun(plan, *blocks))
         curved = self.convexify(hessian) if self.convex else hessian + self.MIN_CURVATURE * np.eye(len(hessian))
         return self.gradient_fun(plan, *blocks), ca.DM(curved)

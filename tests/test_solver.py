@@ -59,6 +59,17 @@ def test_sequential_matches_parallel():
         np.testing.assert_allclose(seq[key], par[key], atol=1e-4)
 
 
+@pytest.mark.parametrize("parallel", [True, False])
+def test_single_precision_gives_the_same_plan(parallel):
+    double, single = solve(parallel)[1], make_solver(parallel=parallel, precision="float32")[1].solve(X0)
+    assert single.converged and single.feasible and single.iterations == double.iterations
+    for name in ("Phi_xx", "Phi_uy_mat", "backoff", "backoff_f"):  # nothing goes through float64 on the way
+        assert single[name].dtype == np.float32 and double[name].dtype == np.float64, name
+    for name in ("primal_x", "primal_u", "backoff", "backoff_f", "Phi_uy_mat"):
+        np.testing.assert_allclose(single[name], double[name], atol=1e-5)
+    assert np.abs(single.backoff - double.backoff).max() > 0
+
+
 def test_reset_allows_resolving():
     (_, once), (_, twice) = solve(True), solve(True, repeat=2)
     np.testing.assert_allclose(once["primal_x"], twice["primal_x"], atol=1e-6)
@@ -132,12 +143,18 @@ def test_unknown_or_invalid_options_are_rejected():
         SolverConfig(tolerance=0)
 
 
-@pytest.mark.parametrize("option, value", [("qp_solver", "typo"), ("tube", "typo"), ("H_reg_coef", -1.0),
+@pytest.mark.parametrize("option, value", [("qp_solver", "typo"), ("tube", "typo"), ("precision", "float16"), ("H_reg_coef", -1.0),
                                            ("H_reg_coef", float("nan")), ("tolerance", "small"),
                                            ("max_iterations", 2.5), ("fast_max_iterations", True)])
 def test_the_invalid_option_is_named(option, value):
     with pytest.raises(ValueError, match=option):
         SolverConfig(**{option: value})
+
+
+def test_the_sdp_has_double_precision_only():
+    with pytest.raises(ValueError, match="precision"):
+        SolverConfig(tube="mosek", precision="float32")
+
 
 
 @pytest.mark.parametrize("x0, xG, obstacles, message", [

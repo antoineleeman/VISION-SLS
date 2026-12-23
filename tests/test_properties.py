@@ -27,6 +27,10 @@ def systems(draw):
     return LinearSystem.stack(A, B, C, E, F, G, Gf)
 
 
+def in_precision(system, dtype):
+    return LinearSystem.stack(*(getattr(system, name) for name in ("A", "B", "C", "E", "F", "G", "Gf")), dtype=dtype)
+
+
 def synthesize(system, parallel=True, eta=0.0):
     weights = TubeWeights(np.eye(system.nx), np.eye(system.nu), np.eye(system.nx))
     N, ni, ni_f = system.N, len(system.G), len(system.Gf)
@@ -50,12 +54,13 @@ def play(policy, measurements):
     return np.stack([policy.act({"measurement": measurements[:, t]}) for t in range(measurements.shape[1])], axis=1)
 
 
-@given(systems(), st.sampled_from([0.0, 1.0]))
-def test_tube_is_causal_and_a_response_of_the_system(system, eta):
+@given(systems(), st.sampled_from([0.0, 1.0]), st.sampled_from([(np.float64, 1e-8), (np.float32, 1e-4)]))
+def test_tube_is_causal_and_a_response_of_the_system(system, eta, precision):
     """Noise acts on no earlier step, and the four affine constraints of output-feedback SLS hold."""
-    N, nx, nu, ny = system.N, system.nx, system.nu, system.ny
-    _, response = synthesize(system, eta=eta)
+    N, nx, nu, ny, (dtype, tolerance) = system.N, system.nx, system.nu, system.ny, precision
+    _, response = synthesize(in_precision(system, dtype), eta=eta)
     for tensor in response.tensors().values():
+        assert tensor.dtype == dtype
         assert not np.any(tensor[np.triu_indices(N + 1, k=1)])
 
     eye, shift = np.eye(nx * (N + 1)), np.kron(np.eye(N + 1, k=-1), np.eye(nx))
@@ -64,7 +69,7 @@ def test_tube_is_causal_and_a_response_of_the_system(system, eta):
     xx, ux, xy, uy = response.matrices().values()
     for residual in ((eye - ZA) @ xx - ZB @ ux - eye, (eye - ZA) @ xy - ZB @ uy,
                      xx @ (eye - ZA) - xy @ ZC - eye, ux @ (eye - ZA) - uy @ ZC):
-        np.testing.assert_allclose(residual, 0, atol=1e-8 * (1 + np.abs(xx).max()))
+        np.testing.assert_allclose(residual, 0, atol=tolerance * (1 + np.abs(xx).max()))
 
 
 @given(systems())

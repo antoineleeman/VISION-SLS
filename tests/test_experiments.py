@@ -1,4 +1,6 @@
+import csv
 import json
+import runpy
 from dataclasses import replace
 from pathlib import Path
 
@@ -145,3 +147,15 @@ def test_command_line_overrides_the_experiment_file(tmp_path):
     path.write_text("scenario: light-dark\nplan: {variant: CE}\nrollouts: {count: 9, seed: 1}\n")
     config, _ = parse(["--config", str(path), "--seed", "5"])
     assert (config.variant, config.rollouts, config.seed) == ("CE", 9, 5)
+
+
+def test_precision_script(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["precision.py", "light-dark", "--rollouts", "5", "--output", str(tmp_path)])
+    runpy.run_path(str(CONFIGS.parent / "numerics" / "precision.py"), run_name="__main__")
+    with (tmp_path / "data" / "precision.csv").open() as file:
+        double, single = csv.DictReader(file)
+    assert (double["precision"], single["precision"]) == ("float64", "float32")
+    assert double["status"] == single["status"] == "converged"
+    assert float(double["response error"]) < 1e-12 < 1e-9 < float(single["response error"]) < 1e-5
+    assert 0 < float(single["plan difference"]) < 1e-5
+    assert 1 <= float(double["condition number"]) < 100
