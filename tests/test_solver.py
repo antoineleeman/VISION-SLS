@@ -1,5 +1,5 @@
 import os
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +11,7 @@ from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 from vision_sls.experiments import ExperimentConfig
 from vision_sls.experiments.scenarios import make_scenario
 from vision_sls.solver.config import SolverConfig
+from vision_sls.solver.iteration import SCPIteration
 from vision_sls.solver.linearization import Linearizer
 from vision_sls.solver.parallel_riccati import warmup
 from vision_sls.solver.results import Status
@@ -190,18 +191,33 @@ def test_solution_is_a_mapping():
     assert {"success", "Phi_xx", "Phi_xx_mat", "dual_mu", "it_data"} <= set(sol)
 
 
+def test_the_iteration_has_every_entry_after_a_solve_and_none_before():
+    _, solver = make_solver(max_iterations=2)
+    with pytest.raises(RuntimeError, match="call solve first"):
+        _ = solver.current_iteration
+    solver.solve_nominal_trajectory(X0, np.zeros(2))
+    with pytest.raises(AttributeError, match="backoff"):
+        _ = solver.current_iteration.backoff
+    sol = solver.solve(X0)
+    names = {entry.name for entry in fields(SCPIteration)}
+    assert set(solver.current_iteration.entries()) == names <= set(sol)
+    solver.reset()
+    with pytest.raises(RuntimeError, match="call solve first"):
+        _ = solver.current_iteration
+
+
 def test_tube_cost_model_matches_finite_differences():
     m, solver = make_solver()
     solver.solve(X0)
     it, model, weights = solver.current_iteration, solver.tube_cost_model, solver.fast_SLS_solver.weights
-    x, u, N = it["primal_x"], it["primal_u"], solver.N
+    x, u, N = it.primal_x, it.primal_u, solver.N
 
     def cost(x, u):
         lists = solver.linearizer.along(x, u)
         system = LinearSystem.stack(*(lists[f"{name}_list"] for name in "ABCEF"), m.G, m.Gf)
-        return tube_cost(system, weights, it["response"])
+        return tube_cost(system, weights, it.response)
 
-    gradient, hessian = model.quadratize(it["primal_vec"], it["response"])
+    gradient, hessian = model.quadratize(it.primal_vec, it.response)
     rng = np.random.default_rng(0)
     for _ in range(5):
         dx, du, h = rng.standard_normal(x.shape), rng.standard_normal(u.shape), 1e-5
@@ -361,9 +377,9 @@ def test_errors_of_a_plan():
     it, x, tube = solver.current_iteration, sol.primal_x, sol.backoff_x
     assert sol.feasible and sol.dynamics_error < 1e-7 and sol.max_constraint_violation < 1e-3
 
-    it["primal_x"] = x + 0.1 * np.eye(2)[:, :1] * (np.arange(21) == 7)  # the state 7 is off by 0.1
+    it.primal_x = x + 0.1 * np.eye(2)[:, :1] * (np.arange(21) == 7)  # the state 7 is off by 0.1
     assert solver.errors(X0, ())["dynamics_error"] >= 0.1 - 1e-9
-    it["primal_x"] = x
+    it.primal_x = x
     assert solver.errors(X0 + 0.2, ())["dynamics_error"] == pytest.approx(0.2)  # another start
 
     center = x[:, 4] + np.array([0.3, 0.0])  # the obstacle covers the state 4 by 0.2, and its tube by more
@@ -372,6 +388,6 @@ def test_errors_of_a_plan():
     overlap = 0.5 + np.linalg.norm(tube[1:], axis=1) - np.linalg.norm(x[:, 1:] - center[:, None], axis=0)
     assert errors["max_constraint_violation"] == pytest.approx(overlap.max()) and overlap.max() > 0.2
 
-    it["backoff"] = sol.backoff + 10.0  # a tube larger than the free space
+    it.backoff = sol.backoff + 10.0  # a tube larger than the free space
     free = np.reshape(m.g, (-1, 1)) - np.asarray(m.G) @ np.vstack([x[:, :-1], sol.primal_u]) - sol.backoff.T
     assert solver.errors(X0, ())["max_constraint_violation"] == pytest.approx(10.0 - free.min())

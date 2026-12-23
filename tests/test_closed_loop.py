@@ -25,8 +25,8 @@ class ClosedLoop:
         solver = scenario.make_solver(ExperimentConfig(name, index=index))
         self.solution = solution = solver.solve(scenario.x0, scenario.xG, scenario.obstacles)
         assert solution.converged
-        self.response = solver.current_iteration["response"]
-        self.A, self.B, self.C, self.E, self.F = (solver.current_iteration[f"{name}_list"] for name in "ABCEF")
+        self.response = solver.current_iteration.response
+        self.A, self.B, self.C, self.E, self.F = (getattr(solver.current_iteration, f"{name}_list") for name in "ABCEF")
         self.plan = Plan(solution.primal_x, solution.primal_u,
                          *(solution[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
         self.evaluator = Evaluator(self.m, None, scenario.obstacles, scenario.position_dims)
