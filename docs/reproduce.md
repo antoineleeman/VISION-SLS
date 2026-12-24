@@ -12,6 +12,38 @@ python generate_ddyn.py
 clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 ```
 
+## What you can reproduce
+
+The [table in the README](../README.md#reproduction-status) lists every number of the paper with what we measured.
+
+**On any computer.** These results do not depend on images of the paper's computer:
+
+| Result | Paper | Here |
+| --- | --- | --- |
+| Table I, light-dark | ours 100%, CE 90.13%, NR 87.73% | the same |
+| Plans of the 4D car, the quadrotor and the TurtleBot | | those of the original code, with the paper settings, for all starts that we compared |
+| Fig. 3, cost of the tubes | | the same for our method; solve times depend on the computer |
+| Table I, 4D car, with the perception errors on the original images instead of the camera | ours 98.53%, CE 93.5%, NR 48.1%, through the camera | ours 100%, CE 100%, NR 13.6% |
+| Table II, on the original image features | 91.4% to 99% | 86.2% to 96.8% |
+| F1/10, ours | no collision | no collision |
+| Learned CBF baseline, which you train on images of your own computer; hours | 65.47% | 65.9% on average; single starts differ |
+| Table I, humanoid, ours, 1 of the 15 starts; hours | 100% | 100% |
+
+**Only with matching hardware, or a network trained again for yours.** The 4D car and the quadrotor see through a camera that PyBullet renders, and the rendered images may differ between GPUs. The perception networks were trained on images of a Linux computer with an NVIDIA GPU, so on other hardware this part may need to be trained again:
+
+| Result | Linux with NVIDIA | Mac with M1 | Other hardware |
+| --- | --- | --- | --- |
+| Table I and Fig. 4, 4D car through the camera | the setup of the paper; we have not rerun it | we correct the images; they still differ slightly, so we trained the network further: ours 100% success, 1.3% violation (paper 98.53%, 1.6%) | train the network again |
+| Table I and Fig. 5, quadrotor through the camera | the setup of the paper; we have not rerun it | the images match those of the paper; rollouts are running | train the network again |
+
+[Hardware and camera images](#hardware-and-camera-images) has the check for your computer and the recipe for the training.
+
+**Not with this repository:**
+
+- The runs of the TurtleBot (Fig. 1 c–e) need the robot. The plan and the three recorded runs are here, the camera frames of Fig. 1 (e) are not.
+- 14 of the 15 starts of the humanoid in Table I, the training images and training scripts of the car's and the quadrotor's networks, and the calibration data of the quadrotor were not published.
+- The 93% that the paper compares with on the F1/10 car comes from the article of Yang et al., whose controller is not here.
+
 ## Paper and revised settings
 
 The solver changed after the paper. `expe/configs` has both settings for each experiment that they affect:
@@ -39,7 +71,31 @@ Success and constraint-violation rates over the 15 starts of Table I:
 | CE | 90.13% / 9.87% | 90.13% / 9.87% | 90.13% / 9.87% |
 | NR | 87.73% / 12.27% | 87.73% / 12.27% | 92.93% / 7.07% |
 
-The rows of the 4D car and the quadrotor have not been rerun yet with the camera. With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 5 for NR: its averages would leave out the others.
+The rows of the 4D car and the quadrotor through the camera are being rerun with the paper settings, see the [README](../README.md#reproduction-status). With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 5 for NR: its averages would leave out the others.
+
+**4D car: check the rendering first.** The car's perception network needs images like those it was trained on, above all when the car is under the roof, which is 97% opaque. `check_rendering.py` compares the measurement errors on images rendered here with those on the stored features of the original images, in about a minute. On an Apple M1:
+
+| Median error, share within the planner's noise bound | Original images | M1, as PyBullet draws | M1, corrected as below |
+| --- | --- | --- | --- |
+| Car under the roof | 0.020, 100% | 0.372, 3% | 0.052, 91% |
+| Car in the open | 0.021, 97% | 0.045, 78% | 0.025, 95% |
+
+If your computer fails this check, rollouts through its camera do not test the method. `replay_errors.py` runs the same plans and controller without rendering. The measurement error of a state is then that of the trained network on the original image of the nearest of 5000 calibration states:
+
+```
+cd expe/parking_lot
+python check_rendering.py
+python replay_errors.py --config ../configs/paper/parking-lot.yaml --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --jobs 2 --output ../../results/replay
+```
+
+| Ours, 50 rollouts per start unless noted | Success | Violation |
+| --- | --- | --- |
+| Published, through the camera | 98.53% | 1.6% |
+| Through the camera of an M1, 10 rollouts per start, paper settings, 15 starts | 100% | 1.3% |
+| Replayed errors, paper settings, 15 starts | 100% | 0% |
+| Replayed errors, revised solver, 11 starts with a plan | 100% | 0% |
+
+The replay does not replace the camera: some plans turn further than the calibration headings (±135°) or pass just outside the calibrated positions, where the nearest error may be too small.
 
 ## Figures and tables
 
@@ -126,26 +182,59 @@ This took about 75 minutes on an M1 with `--jobs 3`. The means are close to the 
 
 Notes on single results:
 
-- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. To measure them again, change `N` of `light_dark` in `src/vision_sls/experiments/scenarios.py` and run `main_light_dark.py` (ours) and `run_benchmark_SDP.py` (MOSEK). Solve times depend on the computer.
+- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. The tube costs of ours are those of the paper to every digit; solve times depend on the computer.
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
 - **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`.
 - **Table II.** `train_error_bound.py` fits the bound for every number of samples in the table and tests it on 2500 other states. The default solver takes seconds and needs no licence; `--solver mosek`, `gurobi` or `scipy` solves the mixed-integer program of the paper, which from about 500 samples does not find a useful bound within minutes. `verify_perception.py` tests a bound on images rendered now. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`, bound: `train_obs_error_bound.py`) are in this repository.
 - **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
 
-**Perception on your computer.** The images depend on the graphics driver, and the perception networks were trained on those of another computer. For example, with the car under the roof, which is 97% opaque, almost no measurement on an M1 keeps to the bound of the planner. To adapt the networks, render images and learn a linear correction of their features; the plans and bounds stay as they are:
+**Options of the figures.** Every figure script has `--pdf` for a vector figure, and `--help` lists the rest: `--zoom`, `--letters` and `--nonrobust-rollout` for the 4D car, `--open-loop` for the quadrotor, `--states` and `--all` for the humanoid, `--number-runs` and `--title` for the TurtleBot.
+
+**Options of the training.** `expe/hardware/config/learn_model.yaml` sets the layers and activations, the weights of the loss, the decay of the learning rate, a start from trained weights, and logging to Weights & Biases (off by default: it sends the settings and losses to its server).
+
+Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
+
+## Hardware and camera images
+
+The perception networks only know the images that they were trained on, and PyBullet's images depend on the GPU.
+
+| | Images of the paper | Our runs in this file |
+|---|---|---|
+| Computer | Linux, NVIDIA GPU with CUDA 11.7; model and driver were not recorded | MacBook with Apple M1, 16 GB, macOS 26.5 |
+| PyBullet | 3.2.7 | 3.2.5, which draws with the same code on a Mac |
+
+**Check your computer** with `expe/parking_lot/check_rendering.py`. If the errors are larger than on the original images, train the network for your hardware, in one of the two ways below.
+
+**Mac with M1.** Apple's OpenGL draws textures one row lower, shrinks them differently, and does not round the colour of the transparent roof before blending it. The camera of the parking lot makes up for this on a Mac (`simulation/pybullet_scenes.py`): in the camera image of the paper's Fig. 4, 99.8% of the pixels that the plot leaves visible are then equal to ours up to one of 256 levels. The images still differ slightly from those of the NVIDIA GPU on Linux. The images of the quadrotor need no correction: at start 0, 95% of the pixels are within 5 of 256 levels of the camera image in the PDF of the paper, which is compressed as JPEG.
+
+**Training the network further, for your hardware.** This starts from the network of the paper and keeps `C`, the noise bound and the plans:
 
 ```
 cd expe/rendering
-python render_features.py parking-lot --original       # 5000 images, about an hour on an M1
-python render_features.py parking-lot --count 1500     # to test the correction
-python train_head.py parking-lot                       # tells the share of errors within the bound, before and after
+python render_features.py parking-lot_edges --count 3000   # images along both sides, 40 minutes on an M1
+python render_features.py parking-lot --count 1000         # random states, for the test
+python train_head.py parking-lot                           # a minute; tells the share of errors within the bound, before and after
 python -m vision_sls.experiments parking-lot ours 0 --perception dino-local
 ```
 
-The same works for `quadrotor`, without `--original`.
+If `check_rendering.py` fails on your computer, add `python render_features.py parking-lot --original` before the training: it renders the 5000 states whose original features are in this repository, and `train_head.py` then first maps your features to those.
 
-Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
+**Training the perception from scratch.** The scripts that made the training images and trained the networks of the car and the quadrotor were not published. This is what the paper and the networks in this repository tell:
+
+| | 4D car | Quadrotor |
+|---|---|---|
+| Images | 512 x 512, the cameras in `simulation/pybullet_scenes.py` | the same |
+| Features | class token of DINOv2 ViT-g/14, 1536 numbers | class token of DINOv2 ViT-L/14, 1024 numbers |
+| Training samples | 300,000 | 2,000,000 |
+| Network | 3 linear layers, 512 wide, GELU | 9 linear layers, 1024 wide, GELU |
+| Output | 3 numbers, trained together with the 3 x 4 matrix `C` | 5 numbers, with the 5 x 10 matrix `C` |
+| Noise bound | polynomial of degree 3 in the position | polynomial of degree 4 in the position and the two tilt angles |
+
+1. Draw random states and render them. Cover every state that a plan may reach, with a margin: the limits of the model, not only the area around the starts and goals. `render_features.py` does this and stores the features. An M1 renders about 1.3 images of the car per second, so 300,000 take 2.5 days; use an NVIDIA GPU, and the same one for the experiments.
+2. Minimize `|network(features) - C x| - weight * (smallest singular value of the observability matrix)`, equation (37) of the paper, over the network and `C`. `expe/hardware/train_observability.py` does this for the TurtleBot, with the weight `weight_observability`. The weight of the paper is not known. The settings file of the car has a learning rate of 1e-3, batches of 64 and 10,000 epochs, but we do not know whether the final network was trained with them.
+3. Fit the noise bound to other images with `train_error_bound.py`, and test it on a third set with `verify_perception.py`.
+4. Plan again: a new `C` and a new bound change the plans.
 
 ## If your numbers differ
 

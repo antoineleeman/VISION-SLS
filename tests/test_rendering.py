@@ -57,6 +57,22 @@ def test_errors_of_the_measurements_are_enough(script, problem):
     assert script.errors(head, rendered[500:], targets[500:]).median() < 0.2 * before
 
 
+def test_training_goes_on_from_the_given_network(script, problem):
+    head, rendered, _, targets = problem
+    before = script.errors(head, rendered[500:], targets[500:]).median()
+    script.fine_tune(head, rendered[:500], targets[:500], epochs=60, rate=3e-3)
+    assert script.errors(head, rendered[500:], targets[500:]).median() < 0.5 * before
+
+
+def test_textures_for_apple():
+    scenes = pytest.importorskip("vision_sls.simulation.pybullet_scenes")
+    texture = np.random.default_rng(0).integers(0, 256, (6, 5, 3), dtype=np.uint8)
+    drawn = scenes.as_on_nvidia(texture)
+    assert drawn.shape == (6, 4, 3) and (drawn[::2] == drawn[1::2]).all() and (drawn[:, ::2] == drawn[:, 1::2]).all()
+    rows = texture[[1, 2]].astype(float).mean(axis=0)  # one row higher; 5 columns become 2 of 2.5 columns
+    np.testing.assert_allclose(drawn[0, 0], (rows[0] + rows[1] + rows[2] / 2) / 2.5, atol=0.5001)
+
+
 def test_states_are_inside_the_scenes(script):
     from vision_sls.simulation.pybullet_scenes import FOREST
 
@@ -64,5 +80,7 @@ def test_states_are_inside_the_scenes(script):
     states = render.quadrotor_states(np.random.default_rng(0), 300)
     assert states.shape == (300, 10)
     assert all((np.hypot(states[:, 0] - c[0], states[:, 1] - c[1]) > radius).all() for radius, _, c, _ in FOREST)
+    sides = render.parking_edge_states(np.random.default_rng(0), 300)
+    assert (np.abs(sides[:, 1]) >= 1.55).all() and (sides[:, 1] < 0).any() and (sides[:, 1] > 0).any()
     poses, features = render.original_parking_lot()
     assert poses.shape == (5000, 4) and features.shape == (5000, 1536)

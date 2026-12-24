@@ -2,6 +2,7 @@
 
     python render_features.py parking-lot --count 9000
     python render_features.py parking-lot --original   # the 5000 states whose original features are in expe/parking_lot/data
+    python render_features.py parking-lot_edges --count 3000   # along both sides
     python render_features.py quadrotor --count 24000
 
 Writes data/<scenario>_<part>.npz, 500 images each. An interrupted run goes on where it stopped, and a larger --count adds
@@ -30,6 +31,14 @@ def parking_states(generator: np.random.Generator, count: int) -> np.ndarray:
     return states
 
 
+def parking_edge_states(generator: np.random.Generator, count: int) -> np.ndarray:
+    """Along both long sides of the parking lot, which the original images (|y| <= 1.69) leave out."""
+    states = np.zeros((count, 4))
+    states[:, :3] = generator.uniform([-3.4, 1.55, -0.75 * np.pi], [0.55, 2.05, 0.75 * np.pi], (count, 3))
+    states[:, 1] *= generator.choice([-1.0, 1.0], count)
+    return states
+
+
 def quadrotor_states(generator: np.random.Generator, count: int) -> np.ndarray:
     """Around the 15 starts and goals of Table I and the paths between them, outside the trees."""
     states = np.zeros((0, 10))
@@ -51,7 +60,7 @@ def original_parking_lot() -> tuple[np.ndarray, np.ndarray]:
     return np.column_stack([poses.numpy(), np.zeros(len(poses))]).astype(float) - PARKING_OFFSET, features.numpy()
 
 
-STATES = {"parking-lot": parking_states, "quadrotor": quadrotor_states}
+STATES = {"parking-lot": parking_states, "parking-lot_edges": parking_edge_states, "quadrotor": quadrotor_states}
 
 
 def load(scenario: str) -> tuple[np.ndarray, np.ndarray]:
@@ -79,7 +88,7 @@ def main() -> None:
     missing = [part for part, file in enumerate(files) if not file.exists()]
     if not missing:
         return
-    scenario: Any = SCENARIOS[args.scenario](0)
+    scenario: Any = SCENARIOS[args.scenario.removesuffix("_edges")](0)
     assets = Path(__file__).resolve().parents[1] / scenario.assets
     camera, dino = scenario.camera(assets), scenario.network(assets, scenario.model)
     for part in missing:

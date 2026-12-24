@@ -3,12 +3,17 @@
     python train_head.py parking-lot
     python train_head.py quadrotor
 
-Graphics drivers render the same scene slightly differently, which shifts the features of DINOv2 and the measurements of the
-network. This learns a linear correction of the features, in front of the network of the paper: that network, the
-measurement matrix C, the noise bound and the plans stay as they are. For the parking lot the correction maps the features of
-an image rendered here to those of the original image at the same state. For the quadrotor there are no original features:
-it minimizes the errors of the measurements. The last lines tell how many errors keep to the bound of the planner, at states
-that were not used for training. Writes checkpoints/, which the experiments use with --perception dino-local.
+The rendered images may differ between GPUs, and the networks of the paper were trained on those of an NVIDIA GPU on Linux.
+This continues their training on images of this computer; the measurement matrix C, the noise bound and the plans stay as
+they are.
+
+- Parking lot: on the original features and on images of both sides rendered here. If the 5000 original states were rendered
+  here as well (render_features.py parking-lot --original), for a GPU that draws differently, a linear map from those features
+  to the original ones comes first.
+- Quadrotor: without original features, a linear correction of the features that minimizes the errors on images rendered here.
+
+The last lines tell how many errors keep to the bound of the planner, at states that were not used for training. Writes
+checkpoints/, which the experiments use with --perception dino-local.
 """
 
 import argparse
@@ -86,6 +91,24 @@ def train(head: Any, features: torch.Tensor, targets: torch.Tensor, epochs: int,
     correct(head, matrix, shift.detach() - mean @ matrix)
 
 
+def fine_tune(head: Any, features: torch.Tensor, targets: torch.Tensor, epochs: int, rate: float, batch: int = 128) -> None:
+    """Continue the training of all layers with a small learning rate, for C as it is."""
+    head.requires_grad_(False)
+    layers = list(head.net.parameters())
+    for layer in layers:
+        layer.requires_grad_(True)
+    optimizer = torch.optim.AdamW(layers, lr=rate, weight_decay=1e-2)
+    steps = epochs * -(-len(features) // batch)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=rate, total_steps=steps, pct_start=0.1)
+    for _ in range(epochs):
+        for index in torch.randperm(len(features)).split(batch):
+            loss = torch.nn.functional.smooth_l1_loss(head(features[index]), targets[index], beta=0.02)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            schedule.step()
+
+
 def report(name: str, error: np.ndarray, bound: np.ndarray) -> None:
     """error: [n, ny]; bound: [n] for all measurements, or [n, ny]"""
     bound = bound.reshape(len(error), -1)
@@ -95,10 +118,10 @@ def report(name: str, error: np.ndarray, bound: np.ndarray) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scenario", choices=STATES)
-    parser.add_argument("--epochs", type=int, default=100, help="for the quadrotor, as the next two")
-    parser.add_argument("--rate", type=float, default=1e-3)
-    parser.add_argument("--rank", type=int, default=64, help="of the correction")
+    parser.add_argument("scenario", choices=("parking-lot", "quadrotor"))
+    parser.add_argument("--epochs", type=int, help="default: 40 for the parking lot, 100 for the quadrotor")
+    parser.add_argument("--rate", type=float, help="learning rate, default: 3e-5 for the parking lot, 1e-3 for the quadrotor")
+    parser.add_argument("--rank", type=int, default=64, help="of the correction for the quadrotor")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     torch.manual_seed(args.seed)
@@ -106,27 +129,46 @@ def main() -> None:
     C, assets = np.asarray(scenario.model.C), Path(__file__).resolve().parents[1] / scenario.assets
     states, features = load(args.scenario)
     if args.scenario == "parking-lot":
+        device = "cpu"
         original_states, original = original_parking_lot()
-        rendered = load("parking-lot_original")[1]
-        inside = (np.abs(states) <= np.abs(original_states).max(axis=0)).all(axis=1)  # where the network of the paper was trained
+        edge_states, edges = load("parking-lot_edges")
+        inside = (np.abs(states) <= np.abs(original_states).max(axis=0)).all(axis=1)  # the region of the original images
         states, features = states[inside], features[inside]
-        head, targets = dino.parking_lot_head(assets, "cpu", assets / dino.PARKING_LOT), (states + PARKING_OFFSET) @ C.T
-        x, y = (torch.tensor(a, dtype=torch.float32) for a in (features, targets))
-        test = np.ones(len(x), bool)
+        head, bias = dino.parking_lot_head(assets, device, assets / dino.PARKING_LOT), PARKING_OFFSET
+        test = np.ones(len(states), bool)
+        kept = np.arange(len(edges)) < int(0.85 * len(edges))
+        sets = {"": (states, features), " at the sides": (edge_states[~kept], edges[~kept])}
     else:
         device = dino.default_device()
-        head, targets = dino.quadrotor_head(assets, device, assets / dino.QUADROTOR), states @ C.T
-        x, y = (torch.tensor(a, dtype=torch.float32, device=device) for a in (features, targets))
-        test = np.arange(len(x)) >= int(0.85 * len(x))
-    bound = np.asarray(scenario.model.get_disturbance(states[test].T)).T
-    held_out = torch.from_numpy(test).to(x.device)
-    report("network of the paper", errors(head, x[held_out], y[held_out]).cpu().numpy(), bound)
+        head, bias = dino.quadrotor_head(assets, device, assets / dino.QUADROTOR), np.zeros(C.shape[1])
+        test = np.arange(len(states)) >= int(0.85 * len(states))
+        sets = {"": (states[test], features[test])}
+
+    def data(states: np.ndarray, features: np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
+        return (torch.tensor(features, dtype=torch.float32, device=device),
+                torch.tensor((states + bias) @ C.T, dtype=torch.float32, device=device))
+
+    def test_all(name: str) -> None:
+        for where, (unseen, images) in sets.items():
+            bound = np.asarray(scenario.model.get_disturbance(unseen.T)).T
+            report(name + where, errors(head, *data(unseen, images)).cpu().numpy(), bound)
+
+    test_all("network of the paper")
     if args.scenario == "parking-lot":
-        pairs, paired = len(rendered), (original_states + PARKING_OFFSET) @ C.T
-        align(head, torch.from_numpy(rendered), torch.from_numpy(original[:pairs]), torch.tensor(paired[:pairs], dtype=torch.float32))
+        if list(DATA.glob("parking-lot_original_[0-9]*.npz")):
+            rendered = load("parking-lot_original")[1]
+            pairs = len(rendered)
+            x, y = data(original_states[:pairs], rendered)
+            align(head, x, torch.from_numpy(original[:pairs]), y)
+            test_all("with the linear map")
+        else:
+            x, y = data(original_states, original)
+        side_x, side_y = data(edge_states[kept], edges[kept])
+        fine_tune(head, torch.cat([x, side_x]), torch.cat([y, side_y]), args.epochs or 40, args.rate or 3e-5)
+        test_all("trained at the sides")
     else:
-        train(head, x[~held_out], y[~held_out], args.epochs, args.rate, args.rank)
-    report("with the correction", errors(head, x[held_out], y[held_out]).cpu().numpy(), bound)
+        train(head, *data(states[~test], features[~test]), args.epochs or 100, args.rate or 1e-3, args.rank)
+        test_all("with the correction")
     CHECKPOINTS.mkdir(exist_ok=True)
     np.savez(DATA / f"{args.scenario}_held_out.npz", states=states[test], features=features[test])  # for the bounds
     torch.save(head.state_dict(), CHECKPOINTS / f"{scenario.assets}.pt")
