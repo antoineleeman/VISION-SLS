@@ -1,6 +1,5 @@
-name: Latest packages  # without requirements.lock: tells when a new release breaks something
+name: Latest packages  # by hand only, without requirements.lock: tells when a new release breaks something
 on:
-  schedule: [{cron: "0 5 * * 1"}]  # on Mondays
   workflow_dispatch:
 permissions:
   contents: read

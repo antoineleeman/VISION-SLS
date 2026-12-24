@@ -129,9 +129,21 @@ Notes on single results:
 - **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. To measure them again, change `N` of `light_dark` in `src/vision_sls/experiments/scenarios.py` and run `main_light_dark.py` (ours) and `run_benchmark_SDP.py` (MOSEK). Solve times depend on the computer.
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
 - **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`.
-- **Table II.** `train_error_bound.py` fits the bound to 250 calibration points; for the other columns, change `sample_num` in the script and the file name that `verify_perception.py` loads. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`) are in this repository.
+- **Table II.** `train_error_bound.py` fits the bound for every number of samples in the table and tests it on 2500 other states. The default solver takes seconds and needs no licence; `--solver mosek`, `gurobi` or `scipy` solves the mixed-integer program of the paper, which from about 500 samples does not find a useful bound within minutes. `verify_perception.py` tests a bound on images rendered now. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`, bound: `train_obs_error_bound.py`) are in this repository.
 - **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
+
+**Perception on your computer.** The images depend on the graphics driver, and the perception networks were trained on those of another computer. For example, with the car under the roof, which is 97% opaque, almost no measurement on an M1 keeps to the bound of the planner. To adapt the networks, render images and learn a linear correction of their features; the plans and bounds stay as they are:
+
+```
+cd expe/rendering
+python render_features.py parking-lot --original       # 5000 images, about an hour on an M1
+python render_features.py parking-lot --count 1500     # to test the correction
+python train_head.py parking-lot                       # tells the share of errors within the bound, before and after
+python -m vision_sls.experiments parking-lot ours 0 --perception dino-local
+```
+
+The same works for `quadrotor`, without `--original`.
 
 Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
 

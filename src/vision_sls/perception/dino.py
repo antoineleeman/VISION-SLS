@@ -18,6 +18,9 @@ from vision_sls.perception_utils import networks
 from vision_sls.perception_utils.eval_dino import get_dino_v2_preprocess, load_dino_v2_model, patch_embed_forward
 from vision_sls.perception_utils.utils import dcn
 
+PARKING_LOT = "data/unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"  # the trained heads, in the assets
+QUADROTOR = "data/quad10d_checkpoint_observability_ft_2000000_snowdensev4.pt"
+
 
 def default_device() -> str:
     return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
@@ -67,24 +70,20 @@ class DinoPerception:
         return np.concatenate(measurements)
 
     @classmethod
-    def parking_lot(cls, assets: Path, C: np.ndarray, offset: np.ndarray, device: str | None = None) -> "DinoPerception":
-        """Network of expe/parking_lot, trained with the car 3 m further along x than in the planner's coordinates."""
-        device = device or default_device()
-        head = networks.SupervisedDinoObservabilityLargeUnicycle(_parameters(assets).model).to(device)
-        file = assets / "data/unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"
-        head.load_state_dict(torch.load(file, map_location=device))
-        return cls(head, "vitg14", device, bias=C @ offset, files=[file])
+    def parking_lot(cls, assets: Path, C: np.ndarray, offset: np.ndarray, device: str | None = None,
+                    checkpoint: Path | None = None) -> "DinoPerception":
+        """Network of expe/parking_lot, trained with the car 3 m further along x than in the planner's coordinates.
+
+        :param checkpoint: of another head for the same C, such as one of expe/rendering
+        """
+        device, file = device or default_device(), checkpoint or assets / PARKING_LOT
+        return cls(parking_lot_head(assets, device, file), "vitg14", device, bias=C @ offset, files=[file])
 
     @classmethod
-    def quadrotor(cls, assets: Path, device: str | None = None) -> "DinoPerception":
-        """Network of expe/quad_perception. Its measurement matrix is pruned below 0.05, as when its bound was fitted."""
-        device = device or default_device()
-        head = networks.SupervisedDinoObservabilityLarge(_parameters(assets).model).to(device)
-        file = assets / "data/quad10d_checkpoint_observability_ft_2000000_snowdensev4.pt"
-        checkpoint = torch.load(file, map_location=device)
-        checkpoint["C"][checkpoint["C"].abs() <= 5e-2] = 0.0
-        head.load_state_dict(checkpoint)
-        return cls(head, "vitl14", device, files=[file])
+    def quadrotor(cls, assets: Path, device: str | None = None, checkpoint: Path | None = None) -> "DinoPerception":
+        """Network of expe/quad_perception, or another head for the same measurement matrix."""
+        device, file = device or default_device(), checkpoint or assets / QUADROTOR
+        return cls(quadrotor_head(assets, device, file), "vitl14", device, files=[file])
 
     def provenance(self) -> dict[str, Any]:
         """What the measurements depend on, besides the images."""
@@ -98,3 +97,18 @@ class DinoPerception:
 
 def _parameters(assets: Path) -> DotMap:
     return DotMap(yaml.safe_load((assets / "data/learn_model_error_observability.yaml").read_text()))
+
+
+def parking_lot_head(assets: Path, device: str, file: Path) -> torch.nn.Module:
+    head = networks.SupervisedDinoObservabilityLargeUnicycle(_parameters(assets).model).to(device)
+    head.load_state_dict(torch.load(file, map_location=device))
+    return head
+
+
+def quadrotor_head(assets: Path, device: str, file: Path) -> torch.nn.Module:
+    """Its measurement matrix is pruned below 0.05, as when its bound was fitted."""
+    head = networks.SupervisedDinoObservabilityLarge(_parameters(assets).model).to(device)
+    checkpoint = torch.load(file, map_location=device)
+    checkpoint["C"][checkpoint["C"].abs() <= 5e-2] = 0.0
+    head.load_state_dict(checkpoint)
+    return head
