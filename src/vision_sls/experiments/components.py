@@ -17,6 +17,7 @@ from vision_sls.simulation import ModelSimulator, true_model
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: scenes and networks are in expe/<scenario>
 CBF_NETWORK = ROOT / "expe/learned_cbf/checkpoints/distance.pt"
+LOCAL_NETWORKS = ROOT / "expe/rendering/checkpoints"
 
 
 def assets(scenario: Scenario) -> Path:
@@ -50,6 +51,14 @@ def _network(scenario: Scenario, model: Any) -> Perception:
     return scenario.network(assets(scenario), scenario.model)
 
 
+def _local_network(scenario: Scenario, model: Any) -> Perception:
+    assert scenario.network is not None  # see resolve
+    checkpoint = LOCAL_NETWORKS / f"{scenario.assets}.pt"
+    if not checkpoint.is_file():
+        raise FileNotFoundError(f"{checkpoint} not found: train it with expe/rendering/train_head.py")
+    return scenario.network(assets(scenario), scenario.model, checkpoint)
+
+
 # from the experiment and the simulated robot's model
 SIMULATORS: dict[str, Callable[[Scenario, Any], Simulator]] = {
     "model": lambda scenario, model: ModelSimulator(model),  # the model's equations, observes the state
@@ -59,6 +68,7 @@ SIMULATORS: dict[str, Callable[[Scenario, Any], Simulator]] = {
 PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
     "model": lambda scenario, model: ModelSensor(model),  # the model's measurement equation
     "dino": _network,  # DINOv2 and a trained head, on images
+    "dino-local": _local_network,  # the same, with a head trained on the images of this computer: see expe/rendering
     "lidar": _network,  # a trained network, on LiDAR scans
 }
 
@@ -119,6 +129,8 @@ def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
             raise ValueError(f"{config.scenario} has no {kind} {names[kind]!r}")
     if names["perception"] == "lidar" and names["simulator"] != "lidar":
         raise ValueError("the perception lidar needs the simulator lidar")
+    if names["perception"] == "dino-local" and scenario.perception != "dino":
+        raise ValueError(f"{config.scenario} has no perception through DINOv2")
     if names["controller"] == "cbf" and (scenario.cbf_planner is None or names["simulator"] != "pybullet"):
         raise ValueError("the controller cbf is for the parking lot, with the simulator pybullet")
     if config.disturbance is not None and config.disturbance not in DISTURBANCES:

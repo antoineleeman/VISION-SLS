@@ -76,7 +76,7 @@ So the GPU only pays off from about 10,000 environments, or if the measurements 
 
 The simulator and the perception also take all environments at once, one row each. CasADi compiles the equations of the model for that (`Model.batched_step`, `Model.batched_measurement`), so a new model has nothing to add. One step of 500 quadrotors without images takes 18 ms on an M1, against 620 ms one after the other. Images are still rendered one by one, and DINOv2 takes `DinoPerception.batch_size` of them at a time, 1 by default.
 
-`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests with them: every change on Linux, and `main` on macOS every Wednesday. Another workflow tests with the latest versions every Monday. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
+`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests every pull request with them, on Linux. Two more workflows run only when started by hand, on the Actions page: the tests on macOS, and with the latest versions of the packages. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
 
 ```
 uv pip compile pyproject.toml --all-extras --universal --python-version 3.10 --custom-compile-command "see docs/code.md" -o requirements.lock --upgrade-package casadi

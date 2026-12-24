@@ -25,3 +25,6 @@ expe/quad_perception/data/quad10d_perception*.npz
 src/vision_sls/dyn/G1/G1_ddyn.c
 src/vision_sls/dyn/G1/G1_ddyn.dylib
 expe/learned_cbf/data/
+expe/rendering/data/
+expe/hardware/checkpoints/turtlebot_error_bound*
+expe/rendering/checkpoints/

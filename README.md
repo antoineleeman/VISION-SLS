@@ -27,6 +27,55 @@ Success rate in closed loop, under random disturbances, against a certainty-equi
 
 On a TurtleBot 4 steering from its onboard camera, all 3 runs stayed inside the planned tube and avoided the furniture.
 
+### What you can reproduce
+
+- **On any computer:** the light-dark results, all plans, and the 4D car with its recorded perception errors instead of the camera.
+- **With matching hardware:** the rollouts of the 4D car and the quadrotor through the camera. The rendered images may differ between GPUs, and the perception networks were trained on those of an NVIDIA GPU on Linux, so other hardware may need its own training. For macOS on an M1 we propose a fix of the images of the 4D car, which still differ slightly from the original ones; those of the quadrotor need none.
+- **Not from this repository:** the TurtleBot runs, which need the robot, and what was not published, such as 14 of the 15 starts of the humanoid.
+
+### Reproduction status
+
+Every numerical result of the paper, and what we measured on one laptop (MacBook with Apple M1) with this repository and the settings of the paper. Last update: 24 December 2026.
+
+- **Exact:** the same number, to the digits that the paper gives.
+- **Approximate:** the same conclusion and a similar magnitude; the note tells what differs.
+- **Running**, **not run yet:** we expect to fill these in.
+- **Not reproduced:** not possible with this repository alone.
+
+Rates are success / constraint violation, averaged over the starts.
+
+| Result | Paper | Here | Status | Note |
+| --- | --- | --- | --- | --- |
+| **Light-dark** (Table I), ours | 100% / 0% | 100% / 0% | Exact | |
+| Light-dark, CE | 90.13% / 9.87% | 90.13% / 9.87% | Exact | |
+| Light-dark, NR | 87.73% / 12.27% | 87.73% / 12.27% | Exact | |
+| **4D car, camera** (Table I), ours | 98.53% / 1.6% | 100% / 1.3% | Approximate | 15 starts x 10 rollouts; images corrected and network trained further for the M1 |
+| 4D car, camera, CE | 93.47% / 6.53% | | Running | |
+| 4D car, camera, NR | 48.13% / 55.87% | | Running | |
+| 4D car, learned CBF baseline | 65.47% / 27.93% | 65.9% / 33.2% | Approximate | network trained again; single starts differ |
+| **10D quadrotor, camera** (Table I), ours | 100% / 0% | | Running | |
+| 10D quadrotor, camera, CE | 100% / 0% | | Running | |
+| 10D quadrotor, camera, NR | 29.47% / 92.8% | | Running | |
+| **59D humanoid** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | 1 of the 15 starts; the others were not published |
+| 59D humanoid, CE | 100% / 0% | | Not run yet | hours |
+| 59D humanoid, NR | 2% / 98% | | Running | |
+| **F1/10 car with LiDAR**, ours: safe rollouts | 100% | 100% | Approximate | network trained again, LiDAR written anew |
+| F1/10 car, controller of Yang et al. | 93% | | Not reproduced | number from their article |
+| **Coverage of the error bound** (Table II), 50 / 100 / 250 / 500 / 1500 points | 91.4 / 92.2 / 97.4 / 99 / 99% | 86.2 / 90.8 / 95.8 / 95.7 / 96.8% | Approximate | another choice of points and another solver |
+| Coverage of the TurtleBot's constant bound | 99.8% | 99.8% | Exact | on the published data |
+| **Tube cost** (Fig. 3), ours, horizons 20 to 60 | 659.6 to 1200.4 | 659.6 to 1200.4 | Exact | |
+| Tube cost (Fig. 3), MOSEK | 659.6 to 1200.4 | | Not run yet | needs a licence |
+| Solve time (Fig. 3), ours, horizons 20 to 60 | 1.1 to 9.3 s | | Not run yet | depends on the computer |
+| Solve time (Fig. 3), MOSEK | 52 to 727 s | | Not run yet | depends on the computer |
+| **Planning**, light-dark | 17 iterations, 1.2 s | 17 iterations, 4.0 s | Iterations exact | times here: while other programs ran |
+| Planning, 4D car | 20 iterations, 3.6 s | 20 iterations, 2.8 s | Iterations exact | |
+| Planning, 10D quadrotor | 5.6 s | 8.6 s | Approximate | |
+| Planning, 59D humanoid | 20 iterations, 3.2 h | | Running | |
+| Planning, TurtleBot | 20 iterations, 5.8 s | 6 iterations, 16 s | Approximate | |
+| **TurtleBot 4**: runs inside the tube | 3 of 3 | | Not reproduced | needs the robot; the recorded runs are here |
+
+[Reproducing the paper](docs/reproduce.md#what-you-can-reproduce) has the commands, the check of your computer's images and the training recipe.
+
 ## Installation
 
 ```
@@ -51,7 +100,7 @@ python -m vision_sls.experiments light-dark
 python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml
 python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml --simulate-only
 
-# The 4D car through the camera and DINOv2 (opens a PyBullet window)
+# The 4D car through the camera and DINOv2 (opens a PyBullet window; the rates need matching hardware, see above)
 (cd expe/parking_lot && python main_parking_lot.py && python run_parking_lot_dino.py ours 10)
 ```
 

@@ -1,8 +1,6 @@
 name: CI
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: pull_request  # once per push to it; main only changes through pull requests, so its state has been tested
+concurrency: {group: "${{ github.head_ref }}", cancel-in-progress: true}  # a new push replaces the run of the last one
 permissions:
   contents: read
 

@@ -2,8 +2,17 @@
 
 The robot is placed at each state rather than simulated: the dynamics come from the model, see ModelSimulator.
 The perception networks were trained on these images, with the hardware OpenGL renderer that needs the GUI.
+
+They were rendered on an NVIDIA GPU. Those of Apple differ in two details, small to the eye but not to the networks; on a Mac,
+ParkingLotCamera makes up for them, while the images of QuadrotorCamera agree as they are. We found both by comparing with the
+camera image in the figure of the paper, pixel by pixel:
+
+- textures are one row lower and shrunk differently, see as_on_nvidia;
+- NVIDIA rounds the colour and opacity of a transparent body to 8 bits before blending, see ROOF.
 """
 
+import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +21,41 @@ import pybullet_data
 from pybullet_utils import bullet_client as bc
 
 IMAGE_SIZE = 8 * 64  # pixels, width and height
+
+
+APPLE = sys.platform == "darwin"
+# colour and opacity of the roof of the parking lot, [0.2, 0.2, 0.2, 0.97] in the paper. With the light, NVIDIA blends 45 / 255
+# with an opacity of 247 / 255; these are the values that give the same on Apple
+ROOF = (0.198, 0.198, 0.198, 247 / 255) if APPLE else (0.2, 0.2, 0.2, 0.97)
+
+
+def as_on_nvidia(texture: np.ndarray) -> np.ndarray:
+    """A texture [height, width, 3] of uint8 that Apple's OpenGL draws as NVIDIA's draws the given one, where it appears at less
+    than half its size.
+
+    It is one row higher, and made of blocks of 2 x 2 equal pixels: halved, as OpenGL does for small textures, they give the
+    area averages of NVIDIA, also if the size is odd.
+    """
+    shifted = np.concatenate([texture[1:], texture[-1:]]).astype(float)
+    half = _shrink(_shrink(shifted, len(shifted) // 2).swapaxes(0, 1), shifted.shape[1] // 2).swapaxes(0, 1)
+    return np.round(half).astype(np.uint8).repeat(2, axis=0).repeat(2, axis=1)
+
+
+def _shrink(rows: np.ndarray, count: int) -> np.ndarray:
+    """count averages of equal, possibly fractional, numbers of rows"""
+    total = np.concatenate([np.zeros_like(rows[:1]), np.cumsum(rows, axis=0)])
+    ends = np.arange(count + 1) * len(rows) / count
+    whole = np.minimum(ends.astype(int), len(rows) - 1)
+    return np.diff(total[whole] + (ends - whole)[:, None, None] * rows[whole], axis=0) * count / len(rows)
+
+
+def _load_texture(env: bc.BulletClient, texture: np.ndarray) -> int:
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "texture.png"
+        Image.fromarray(texture).save(file)
+        return env.loadTexture(str(file))
 
 
 def _connect(gui: bool) -> bc.BulletClient:
@@ -29,6 +73,8 @@ def _settle(env: bc.BulletClient, steps: int = 1000) -> None:
 
 
 def _render(env: bc.BulletClient, view_matrix, projection_matrix) -> np.ndarray:
+    if not env.isConnected():
+        raise RuntimeError("the PyBullet window was closed: it renders the camera images, so leave it open during a run")
     width, height, rgb, _, _ = env.getCameraImage(IMAGE_SIZE, IMAGE_SIZE, view_matrix, projection_matrix, shadow=True,
                                                   renderer=p.ER_BULLET_HARDWARE_OPENGL)
     return np.array(rgb, dtype=np.uint8).reshape((width, height, 4))[:, :, :-1]
@@ -41,14 +87,19 @@ class ParkingLotCamera:
         self.offset = np.asarray(offset)
         self.env = env = _connect(gui)
         env.setTimeStep(0.001)
-        env.loadURDF(str(assets / "plane_v2/plane_v2.urdf"))
+        plane = env.loadURDF(str(assets / "plane_v2/plane_v2.urdf"))
+        if APPLE:
+            from PIL import Image
+
+            ground = np.asarray(Image.open(assets / "plane_v2/background_v4.png").convert("RGB"))
+            env.changeVisualShape(plane, -1, textureUniqueId=_load_texture(env, as_on_nvidia(ground)))
         env.setGravity(0, 0, -10)
         from pybullet_envs.bullet import racecar
 
         self.robot = racecar.Racecar(env, urdfRootPath=pybullet_data.getDataPath(), timeStep=0.001).racecarUniqueId
         roof = env.createMultiBody(0, env.createCollisionShape(p.GEOM_BOX, halfExtents=[1., 0.75, 0.01]),
                                    env.createVisualShape(p.GEOM_BOX, halfExtents=[1., 0.75, 0.01],
-                                                         rgbaColor=[0.2, 0.2, 0.2, 0.97]),
+                                                         rgbaColor=ROOF),
                                    basePosition=[1.75, 0, 0.55], baseOrientation=p.getQuaternionFromEuler([0., 0., 0.]))
         env.changeDynamics(roof, -1, lateralFriction=0.7)
         _settle(env)
@@ -67,7 +118,8 @@ class ParkingLotCamera:
         return _render(self.env, self.view_matrix, self.projection_matrix)
 
     def close(self) -> None:
-        self.env.disconnect()
+        if self.env.isConnected():
+            self.env.disconnect()
 
 
 # radius, height, position, colour of the trees
@@ -124,7 +176,8 @@ class QuadrotorCamera:
         return _render(self.env, view_matrix, self.projection_matrix)
 
     def close(self) -> None:
-        self.env.disconnect()
+        if self.env.isConnected():
+            self.env.disconnect()
 
 
 G1_JOINTS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)  # in the URDF, by state
@@ -158,4 +211,5 @@ class G1Camera:
         return _render(self.env, self.view_matrix, self.projection_matrix)
 
     def close(self) -> None:
-        self.env.disconnect()
+        if self.env.isConnected():
+            self.env.disconnect()

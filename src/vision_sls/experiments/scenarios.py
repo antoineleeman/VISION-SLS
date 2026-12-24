@@ -40,7 +40,7 @@ class Scenario:
     perception: str = "model"
     assets: str | None = None  # folder in expe with the scene and network files
     camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
-    network: Callable[[Path, Any], Any] | None = None  # from the assets and the planner's model, a perception
+    network: Callable[..., Any] | None = None  # from the assets, the planner's model and maybe a checkpoint, a perception
     cbf_planner: dict[str, np.ndarray] | None = None  # of the learned CBF baseline: Q, R, Qf, guess of NominalPlanner
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
@@ -151,10 +151,10 @@ def parking_camera(assets: Path) -> Any:
     return ParkingLotCamera(assets, PARKING_OFFSET)
 
 
-def parking_network(assets: Path, model: Any) -> Any:
+def parking_network(assets: Path, model: Any, checkpoint: Path | None = None) -> Any:
     from vision_sls.perception.dino import DinoPerception
 
-    return DinoPerception.parking_lot(assets, model.C, PARKING_OFFSET)
+    return DinoPerception.parking_lot(assets, model.C, PARKING_OFFSET, checkpoint=checkpoint)
 
 
 PARKING_TASKS = (  # x, y, heading, goal
@@ -261,10 +261,10 @@ def quadrotor_camera(assets: Path) -> Any:
     return QuadrotorCamera(assets)
 
 
-def quadrotor_network(assets: Path, model: Any) -> Any:
+def quadrotor_network(assets: Path, model: Any, checkpoint: Path | None = None) -> Any:
     from vision_sls.perception.dino import DinoPerception
 
-    return DinoPerception.quadrotor(assets)
+    return DinoPerception.quadrotor(assets, checkpoint=checkpoint)
 
 
 def quadrotor(index: int = 0) -> Scenario:
