@@ -103,9 +103,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(str(error))
 
     planned: dict[str, bool] = {}
+
+    def can_run(config: ExperimentConfig) -> bool:
+        return config.controller in components.OWN_PLAN or planned[plan_name(config)]
+
     for _, config in points:
         key = plan_name(config)
-        if key not in planned:
+        if key not in planned and config.controller not in components.OWN_PLAN:
             planned[key] = plan_is_stored(config, output)
             if not planned[key]:
                 try:
@@ -113,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     planned[key] = True
                 except PlanningError as error:
                     print(error, file=sys.stderr)
-    runs = [(values, config) for values, config in points if planned[plan_name(config)]]
+    runs = [(values, config) for values, config in points if can_run(config)]
 
     if args.jobs > 1:
         with ProcessPoolExecutor(args.jobs, mp_context=get_context("spawn")) as pool:
@@ -125,13 +129,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     for (values, config), rate in zip(runs, rates, strict=True):
         policy = json.loads((output / "data" / f"{rollout_name(config)}.json").read_text())["policy"]
         rows.append({**values, **rate, "observes": " ".join(policy["observes"]) or "-",
-                     "knows": " ".join(policy["knows"]) or "-", "rollouts": rollout_name(config), "plan": plan_name(config)})
+                     "knows": " ".join(policy["knows"]) or "-", "rollouts": rollout_name(config),
+                     "plan": "-" if config.controller in components.OWN_PLAN else plan_name(config)})
     given = {(row["observes"], row["knows"]) for row in rows}
     if len(given) > 1:
         print("warning: the policies of this sweep observe or know different things, see the columns observes and "
               "knows of sweep.csv: " + "; ".join(f"observes {o}, knows {k}" for o, k in sorted(given)), file=sys.stderr)
     rows += [{**values, "plan": plan_name(config), "success_rate": "", "violation_rate": "", "rollouts": "not planned"}
-             for values, config in points if not planned[plan_name(config)]]
+             for values, config in points if not can_run(config)]
     table = output / "sweep.csv"
     with table.open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=[name for name, _ in args.vary]

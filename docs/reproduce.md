@@ -54,6 +54,7 @@ Each experiment has a folder in `expe`; run its scripts from there. A planner sc
 | Fig. 5 | quadrotor | `expe/quad_perception`: `python main_quad10d_perception.py` for each variant, `python run_quad_dino.py` for `ours` and `nonrobust`, `python plot_with_baselines.py` | minutes |
 | Table I | all four | the sweeps below | hours |
 | Sec. VIII-A | F1/10 car | `expe/f1tenth`: `python train_lidar.py` to train the network again, then the command below | minutes |
+| Learned CBF baseline | 4D car | `expe/learned_cbf`: `python generate_cbf_data.py`, `python train_cbf.py`, then the sweep below | hours |
 | Table II | 4D car | `expe/parking_lot`: `python train_error_bound.py`, `python verify_perception.py` | |
 
 For example, Fig. 4:
@@ -98,6 +99,30 @@ All rollouts are safe (constraint violation rate 0%), as in the paper. The 93% t
 
 - **The network is trained again**, since the original weights are not in its repository, for the measurement matrix `C` of the original one. The plan assumes a constant noise bound of 0.5, which holds for 99.9% of the scans at states between those of the training.
 - **The LiDAR is written anew**, since the original simulator is under the GPL. It gives the same distances.
+
+**Learned CBF.** The baseline follows a nominal IPOPT trajectory and replaces the inputs after which a network, trained on images of the scene, sees the car too close to an obstacle. It observes the true state and may render the image of any state, which our controller cannot. The trained network is in the repository, so the first two commands are only needed to train it again:
+
+```
+python expe/learned_cbf/generate_cbf_data.py      # 100,000 images, 1.2 GB
+python expe/learned_cbf/train_cbf.py              # expe/learned_cbf/checkpoints/distance.pt
+python -m vision_sls.experiments.sweep --config expe/configs/cbf.yaml --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --output table1/cbf
+python expe/learned_cbf/summarize.py table1/cbf
+```
+
+`summarize.py` prints the rates of each start by two definitions, next to those noted in the original code. The original code stops a run at the goal or at a collision, and only counts collisions as violations; the other experiments always simulate the full horizon, and count the limits of the states and the goal region as well.
+
+| Learned CBF, 15 starts × 50 rollouts | Success | Violation |
+|---|---|---|
+| Paper | 65.47% | 27.93% |
+| Here, definitions of the original code | 65.9% | 33.2% |
+| Here, definitions of the other experiments | 65.7% | 45.1% |
+
+This took about 75 minutes on an M1 with `--jobs 3`. The means are close to the paper's, but single starts are not: start 6 succeeds in 100% of the rollouts here and in 46% in the notes of the original code, start 8 in 34% and 90%. What differs from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
+
+- **New plans start at their first input: our guess.** The committed code skips that input, since the lines that applied it are commented out. With exact distances instead of the network, 10 rollouts per start succeed in 29% that way and in 77% with the first input. We chose the second because it comes closer to the paper, so the match of the means does not confirm it.
+- **The network is trained again.** The original weights are not in its repository. Ours has a mean validation error of 4 cm.
+- **The car is the 4D model of the paper.** The committed script is set to the three-state model of the F1/10 car.
+- **The search for a safe input ends after 10 draws of 10 inputs**, not after 0.5 s, so that the results do not depend on the computer.
 
 Notes on single results:
 

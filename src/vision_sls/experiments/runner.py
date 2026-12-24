@@ -83,8 +83,9 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
     sample = components.disturbance(scenario, config)
     default_plan, default_name = scenario.file_names(config)
     plan_path, path = output / "data" / f"{plan_name or default_plan}.npz", output / "data" / f"{name or default_name}.npz"
-    stored = Plan.load(plan_path)
     names = components.resolve(scenario, config)
+    own_plan = components.OWN_PLAN.get(names["controller"])
+    stored = Plan.load(plan_path) if own_plan is None else own_plan(scenario)
     policy, simulator, perception = components.build(scenario, config, stored)
     frame_dir = output / ("video_frames" if config.variant == "ours" else "video_frames_" + config.variant)
     renderer = None
@@ -124,7 +125,7 @@ def save_rollouts(config: ExperimentConfig, output: Path = Path("."), name: str 
     rates = evaluator.metrics(result["rollout_states"])
     write_record(path.with_suffix(".json"), config, components=names, policy=policy.information.to_dict(),
                  task=describe_task(scenario, config), metrics=evaluator.definition(), perception=provenance, **rates,
-                 **statistics, plan_sha256=file_hash(plan_path), sha256=file_hash(path))
+                 **statistics, plan_sha256=file_hash(plan_path) if own_plan is None else None, sha256=file_hash(path))
     print(f"test {config.index}")
     print(f"success rate: {rates['success_rate']:.2%}")
     print(f"constraint violation rate: {rates['violation_rate']:.2%}")
@@ -208,7 +209,7 @@ def main(argv: Sequence[str] | None = None, scenario: str | None = None, simulat
     parser = parser_for(scenario)
     config, output = parse(argv, scenario, parser, defaults)
     args = parser.parse_args(argv)
-    simulate_only = simulate_only or args.simulate_only
+    simulate_only = simulate_only or args.simulate_only or config.controller in components.OWN_PLAN
     plan_name, rollout_name = names or (None, None)
     if not simulate_only:
         try:

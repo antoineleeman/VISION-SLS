@@ -41,6 +41,7 @@ class Scenario:
     assets: str | None = None  # folder in expe with the scene and network files
     camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
     network: Callable[[Path, Any], Any] | None = None  # from the assets and the planner's model, a perception
+    cbf_planner: dict[str, np.ndarray] | None = None  # of the learned CBF baseline: Q, R, Qf, guess of NominalPlanner
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
         defaults = {"parallel": True, "verbose": False, "save_it_data": False}
@@ -182,7 +183,9 @@ def parking_lot(index: int = 0) -> Scenario:
                     x0=np.array([x, y, heading, 0.0]), xG=np.array([*target, 0.0, 0.0]), obstacles=obstacles,
                     solver={"H_reg_coef": 1.0}, sample=sample_worst_cases_first, plan_name="unicycle_of_perception",
                     simulator="pybullet", perception="dino", assets="parking_lot", camera=parking_camera,
-                    network=parking_network)
+                    network=parking_network,
+                    cbf_planner={"Q": np.diag([10.0, 10.0, 0.0, 0.5]), "R": np.eye(m.nu),
+                                 "Qf": np.diag([10.0, 10.0, 0.0, 5.0]), "guess": -PARKING_OFFSET})
 
 
 # position, velocity, angles and their rates: see Quad10d
