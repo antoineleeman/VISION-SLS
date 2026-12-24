@@ -9,7 +9,7 @@ import pytest
 import yaml
 from packaging.requirements import Requirement
 
-from vision_sls.experiments import compare, profiling, sweep
+from vision_sls.experiments import compare, components, profiling, sweep
 from vision_sls.experiments.runner import PlanningError, parse
 
 ROOT = Path(__file__).parents[1]
@@ -38,6 +38,7 @@ def test_command_is_accepted(command, tmp_path, monkeypatch):
 
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(sweep, "plan", no_plan)
+    monkeypatch.setattr(components, "OWN_PLAN", {})  # else the sweep simulates the controllers that need no plan
     module, *arguments = command
     if module.endswith(".sweep"):
         assert sweep.main([*arguments, "--output", str(tmp_path)]) == 1  # every run is listed, none is planned
