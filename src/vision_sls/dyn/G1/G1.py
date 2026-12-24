@@ -23,7 +23,7 @@ class G1(Model):
 
     COMPILED_DT = 0.01  # [s], in generate_ddyn.py
 
-    def __init__(self, dt: float = COMPILED_DT):
+    def __init__(self, dt: float = COMPILED_DT, process_noise: float = 5e-2):
         self.nq = 30
         self.ndq = 29
         self.nx = self.nq + self.ndq
@@ -66,9 +66,7 @@ class G1(Model):
         self.Gf = ca.vertcat(np.eye(self.nx), -np.eye(self.nx))
         self.gf = np.concatenate((x_max, -x_min))
         self.ni_f = 2 * self.nx
-        # self.E = 1e-3 * np.eye(self.nx) 
-        # self.E = 0.1 * np.eye(self.nx) 
-        self.E = 5e-2 * np.eye(self.nx) 
+        self.E = process_noise * np.eye(self.nx)
         self.nw = self.nx
         
         lib = "G1_ddyn.dylib" if sys.platform == "darwin" else "G1_ddyn.so"

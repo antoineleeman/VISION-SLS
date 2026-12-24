@@ -46,6 +46,84 @@ def FFNetwork(input, output, intermediate_layers, sigmoid=False, constant_f=Fals
         linears.append(torch.nn.Sigmoid())
     return torch.nn.Sequential(*linears)
 
+GELU = {"approximate": "tanh"}
+
+
+def mlp(sizes, activation="GELU", last=None, first=None):
+    """
+    Linear layers with an activation between them.
+    :param sizes: of the input, of each hidden layer and of the output
+    :param activation: name of a class of torch.nn, such as GELU, Mish, Tanh or ReLU
+    :param last: the same after the output, None for a linear output
+    :param first: the same after the first layer, if not as the others
+    """
+    def make(name):
+        return nn.GELU(**GELU) if name == "GELU" else getattr(nn, name)()
+
+    layers = []
+    for i, (before, after) in enumerate(zip(sizes[:-1], sizes[1:])):
+        name = last if i == len(sizes) - 2 else first if first is not None and i == 0 else activation
+        layers += [nn.Linear(before, after)] + ([make(name)] if name is not None else [])
+    return nn.Sequential(*layers)
+
+
+def head(params, inputs, hidden, outputs):
+    """An mlp whose hidden sizes, activation and output activation the model section of the configuration can change, with
+    the entries hidden, activation and output_activation."""
+    return mlp([inputs, *(params.get("hidden") or hidden), outputs], params.get("activation") or "GELU",
+               params.get("output_activation") or None)
+
+
+def image_mlp(size, channels, latent, reduced, encoder, decoder, activation="ReLU"):
+    """Encoder and decoder of square images of size x size pixels, without convolutions.
+    :param channels: number of images that the encoder sees at once; the decoder returns the pixels of one
+    :param latent: size of the output of the encoder
+    :param reduced: size of the input of the decoder
+    :param encoder: sizes of its hidden layers, the same for decoder
+    """
+    pixels = size * size
+    return (nn.Sequential(Flatten(), *mlp([channels * pixels, *encoder, latent], activation)),
+            mlp([reduced, *decoder, pixels], activation, last="Sigmoid"))
+
+
+def image_convolutions(size, channels, latent, layer_norm=False):
+    """Encoder of images of 16, 24 or 48 pixels squared, with convolutions."""
+    kernel, count = {16: (6, 1), 24: (6, 2), 48: (5, 2)}[size]
+    layers = []
+    for i in range(count):
+        size = (size - kernel) // 2 + 1
+        layers += [nn.Conv2d(in_channels=channels if i == 0 else 4, out_channels=4, kernel_size=kernel, stride=2)]
+        layers += [nn.LayerNorm((4, size, size))] if layer_norm else []
+        layers += [nn.Mish()]
+    return nn.Sequential(*layers, Flatten(), *mlp([4 * size * size, 128, latent], "Mish"))
+
+
+def two_image_networks(params, latent):
+    """Encoder of two images and decoder of one. The configuration can set image_size (24 by default), convolutions (true by
+    default; false for linear layers only, for any size) and layer_norm."""
+    size, convolutions = params.get("image_size") or 24, params.get("convolutions")
+    if convolutions is not None and not convolutions:
+        return image_mlp(size, 2, latent, params.y_red_dim, [1024, 512], [1024, 1024])
+    encoder = image_convolutions(size, 2, latent, bool(params.get("layer_norm")))
+    if size == 16:
+        return encoder, nn.Sequential(*mlp([params.y_red_dim, 1024, 1024, 256], "ReLU"), View((-1, 1, 16, 16)), nn.Sigmoid())
+    if size == 48:
+        return encoder, mlp([params.y_red_dim, 9*16, 1024, 48*48], "Mish", last="Sigmoid")
+    return encoder, nn.Sequential(nn.Linear(params.y_red_dim, 9*16),
+        nn.Mish(),
+        View((-1, 16, 3, 3)),
+        nn.ConvTranspose2d(16, 16, (5, 5), stride=(3, 3)),
+        nn.LayerNorm((16, 11, 11)),
+        nn.Mish(),
+        nn.ConvTranspose2d(16, 12, (3, 3), stride=(2, 2)),
+        nn.LayerNorm((12, 23, 23)),
+        nn.Mish(),
+        nn.ConvTranspose2d(12, 1, (2, 2), stride=(1, 1)),
+        Flatten(),
+        nn.Sigmoid()
+    )
+
+
 class PolynomialNetwork(nn.Module):
     def __init__(self, input_dim, output_dim, degree, lim=1000., monomials=None, sc=False):
         super(PolynomialNetwork, self).__init__()
@@ -192,24 +270,8 @@ class ContrastiveModel(nn.Module):
              nn.ConvTranspose2d(4, 1, 6, stride=2),
              nn.Sigmoid()
         )
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(4096, 512), nn.ReLU(), nn.Linear(512, params.y_red_dim)#, nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 512),
-        #      nn.ReLU(), nn.Linear(512, 4096),
-        #      nn.Sigmoid()
-        # )
-
-        # 16x16 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(256, 512), nn.ReLU(), nn.Linear(512, params.y_red_dim)#, nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 512),
-        #      nn.ReLU(), nn.Linear(512, 256),
-        #      nn.Sigmoid()
-        # )
+        if params.get("image_size"):  # linear layers only, for images of this size
+            self.encoder, self.decoder = image_mlp(params.image_size, x_channels, params.y_red_dim, params.y_red_dim, [512], [512])
 
         self.f = PolynomialNetwork(params.z_dim, params.z_dim, params.f_degree, lim=params.lim)
         self.g = PolynomialNetwork(params.z_dim, params.z_dim * params.u_dim, params.g_degree, lim=params.lim)
@@ -269,7 +331,6 @@ class SupervisedError(nn.Module):
         super(SupervisedError, self).__init__()
         x_channels = 1
         self.net = nn.Sequential(
-            # nn.Linear(params.z_dim, params.hidden_dim), nn.Tanh(), nn.Linear(params.hidden_dim, params.hidden_dim), nn.Tanh(),
             nn.Linear(params.z_dim, params.hidden_dim), nn.Tanh(), nn.Linear(params.hidden_dim, params.hidden_dim),
             nn.Tanh(), nn.Linear(params.hidden_dim, 1) , nn.Sigmoid()
         )
@@ -288,13 +349,7 @@ class SupervisedDinoError(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoError, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.x_dim_error, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 1)#, nn.Tanh()
-        )
+        self.net = head(params, params.x_dim_error, [512, 512, 512], 1)
     def forward(self, y):
         return self.net(y)
 
@@ -310,18 +365,7 @@ class SupervisedDinoErrorObservability(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoErrorObservability, self).__init__()
-        x_channels = 1
-        # self.net = nn.Sequential(
-        #     nn.Linear(params.x_dim_error, 256), nn.GELU(approximate='tanh'),
-        #     nn.Linear(256, 256), nn.GELU(approximate='tanh'),
-        #     nn.Linear(256, 1)  # , nn.Softplus()
-        # )
-        self.net = nn.Sequential(
-            nn.Linear(params.x_dim_error, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 1)#, nn.Softplus()
-        )
+        self.net = head(params, params.x_dim_error, [512, 512, 512], 1)
     def forward(self, y):
         return self.net(y)
 
@@ -337,13 +381,7 @@ class SupervisedDino(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDino, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.z_dim, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, params.y_red_dim)#, nn.Tanh()
-        )
+        self.net = head(params, params.z_dim, [512] * 3, params.y_red_dim)
     def forward(self, y):
         return self.net(y)
 
@@ -359,14 +397,7 @@ class SupervisedDinoObservability(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoObservability, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.z_dim, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, params.y_red_dim)  # , nn.Tanh()
-        )
+        self.net = head(params, params.z_dim, [512] * 3, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
         return self.net(y)
@@ -383,19 +414,7 @@ class SupervisedDinoObservabilityLarge(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoObservabilityLarge, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.z_dim, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-            # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(1024, params.y_red_dim)  # , nn.Tanh()
-        )
+        self.net = head(params, params.z_dim, [1024] * 8, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
         return self.net(y)
@@ -412,14 +431,7 @@ class SupervisedDinoObservabilityLargeUnicycle(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoObservabilityLargeUnicycle, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.z_dim, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, params.y_red_dim)  # , nn.Tanh()
-        )
+        self.net = head(params, params.z_dim, [512] * 2, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
         return self.net(y)
@@ -434,45 +446,12 @@ class SupervisedDinoObservabilityBoundQuadrotor(nn.Module):
     """
     Encoder, dynamics
     """
-    def __init__(self, params=None, multi=False):
+    def __init__(self, params=None, multi=False, hidden=(512, 512, 512), activation="Mish"):
         super(SupervisedDinoObservabilityBoundQuadrotor, self).__init__()
-        x_channels = 1
         if params is None:
-            if multi:
-                last_dim = 5
-            else:
-                last_dim = 1
-            self.net = nn.Sequential(
-                nn.Linear(5, 512), nn.Mish(),  # nn.Tanh(),  # nn.GELU(approximate='tanh'),
-                nn.Linear(512, 512), nn.Mish(),  # nn.GELU(approximate='tanh'),
-                nn.Linear(512, 512), nn.Mish(),  # nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),  # nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),  # nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-                nn.Linear(512, last_dim)  # , nn.Tanh()
-            )
-            # self.net = nn.Sequential(
-            #     nn.Linear(5, 1024), nn.Mish(),#nn.Tanh(),  # nn.GELU(approximate='tanh'),
-            #     nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-            #     # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            #     nn.Linear(1024, last_dim)  # , nn.Tanh()
-            # )
+            self.net = mlp([5, *hidden, 5 if multi else 1], activation)
         else:
-            self.net = nn.Sequential(
-                nn.Linear(params.y_red_dim, 1024), nn.Tanh(),#nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1)  # , nn.Tanh()
-            )
+            self.net = mlp([params.y_red_dim, 1024, 1024, 1024, 1024, 1], first="Tanh")
     def forward(self, y):
         return self.net(y)
 
@@ -486,34 +465,12 @@ class SupervisedDinoObservabilityBoundRope(nn.Module):
     """
     Encoder, dynamics
     """
-    def __init__(self, params=None, multi=False):
+    def __init__(self, params=None, multi=False, hidden=(1024, 1024, 1024, 1024), activation="Mish"):
         super(SupervisedDinoObservabilityBoundRope, self).__init__()
-        x_channels = 1
         if params is None:
-            if multi:
-                last_dim = 21
-            else:
-                last_dim = 1
-            self.net = nn.Sequential(
-                nn.Linear(21, 1024), nn.Mish(),#nn.Tanh(),  # nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(1024, 1024), nn.Mish(),#nn.GELU(approximate='tanh'),
-                # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, last_dim)  # , nn.Tanh()
-            )
+            self.net = mlp([21, *hidden, 21 if multi else 1], activation)
         else:
-            self.net = nn.Sequential(
-                nn.Linear(params.y_red_dim, 1024), nn.Tanh(),#nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1024), nn.GELU(approximate='tanh'),
-                # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-                nn.Linear(1024, 1)  # , nn.Tanh()
-            )
+            self.net = mlp([params.y_red_dim, 1024, 1024, 1024, 1024, 1], first="Tanh")
     def forward(self, y):
         return self.net(y)
 
@@ -529,15 +486,7 @@ class SupervisedDinoObservabilityLargeQuadrotor(nn.Module):
     """
     def __init__(self, params):
         super(SupervisedDinoObservabilityLargeQuadrotor, self).__init__()
-        x_channels = 1
-        self.net = nn.Sequential(
-            nn.Linear(params.z_dim, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            # nn.Linear(512, 512), nn.GELU(approximate='tanh'),
-            nn.Linear(512, params.y_red_dim)  # , nn.Tanh()
-        )
+        self.net = head(params, params.z_dim, [512] * 4, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
         return self.net(y)
@@ -572,26 +521,6 @@ class ContrastiveModelKnown(nn.Module):
     def __init__(self, params):
         super(ContrastiveModelKnown, self).__init__()
         x_channels = 1
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(4096, 512), nn.ReLU(), nn.Linear(512, params.y_red_dim)#, nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 512),
-        #      nn.ReLU(), nn.Linear(512, 4096),
-        #      nn.Sigmoid()
-        # )
-
-        # # 16x16 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(256, 512), nn.LeakyReLU(), nn.Linear(512, 512), nn.LeakyReLU(),
-        #     nn.Linear(512, params.y_red_dim)#, nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 512),
-        #      nn.Linear(512, 512), nn.LeakyReLU(),
-        #      nn.LeakyReLU(), nn.Linear(512, 256),
-        #      nn.Sigmoid()
-        # )
         # 24x24 architecture
         self.encoder = nn.Sequential(
             Flatten(),
@@ -603,6 +532,10 @@ class ContrastiveModelKnown(nn.Module):
              nn.ELU(), nn.Linear(1024, 576),
              nn.Sigmoid()
         )
+
+        if params.get("image_size"):  # the same for images of another size
+            self.encoder, self.decoder = image_mlp(params.image_size, 1, params.y_red_dim, params.y_red_dim, [512, 512], [512, 512],
+                                                   "LeakyReLU")
 
         self.f = PolynomialNetwork(params.z_dim, params.z_dim, params.f_degree, lim=params.lim)
         self.g = PolynomialNetwork(params.z_dim, params.z_dim * params.u_dim, params.g_degree, lim=params.lim)
@@ -656,110 +589,7 @@ class ContrastiveModelKnownCT(nn.Module):
     """
     def __init__(self, params):
         super(ContrastiveModelKnownCT, self).__init__()
-        x_channels = 1
-
-        # # # 16x16 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2*256, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #      nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #      nn.Linear(1024, 256),
-        #      nn.Sigmoid()
-        # )
-        # self.encoder = nn.Sequential(
-        #     nn.Conv2d(in_channels=2, out_channels=4, kernel_size=6, stride=2),
-        #     # nn.LayerNorm((4, 10, 10)),
-        #     nn.Mish(),
-        #     Flatten(),
-        #     nn.Linear(144, 128), nn.Mish(), nn.Linear(128, params.z_dim)
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #      nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #      nn.Linear(1024, 256),
-        #      View((-1, 1, 16, 16)),
-        #      nn.Sigmoid()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 9*16),
-        #     nn.Mish(),
-        #     View((-1, 16, 3, 3)),
-        #     nn.ConvTranspose2d(16, 16, (5, 5), stride=(3, 3)),
-        #     nn.LayerNorm((16, 11, 11)),
-        #     nn.Mish(),
-        #     nn.ConvTranspose2d(16, 12, (3, 3), stride=(2, 2)),
-        #     nn.LayerNorm((12, 23, 23)),
-        #     nn.Mish(),
-        #     nn.ConvTranspose2d(12, 1, (2, 2), stride=(1, 1)),
-        #     Flatten(),
-        #     nn.Sigmoid()
-        # )
-
-        # # 24x24 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2*576, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #      nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #      nn.Linear(1024, 576),
-        #      nn.Sigmoid()
-        # )
-        self.encoder = nn.Sequential(
-            nn.Conv2d(in_channels=2, out_channels=4, kernel_size=6, stride=2),
-            # nn.LayerNorm((4, 10, 10)),
-            nn.Mish(),
-            nn.Conv2d(in_channels=4, out_channels=4, kernel_size=6, stride=2),
-            # nn.LayerNorm((4, 3, 3)),
-            nn.Mish(),
-            Flatten(),
-            nn.Linear(36, 128), nn.Mish(), nn.Linear(128, params.enc_dim)
-        )
-        self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 9*16),
-            nn.Mish(),
-            View((-1, 16, 3, 3)),
-            nn.ConvTranspose2d(16, 16, (5, 5), stride=(3, 3)),
-            nn.LayerNorm((16, 11, 11)),
-            nn.Mish(),
-            nn.ConvTranspose2d(16, 12, (3, 3), stride=(2, 2)),
-            nn.LayerNorm((12, 23, 23)),
-            nn.Mish(),
-            nn.ConvTranspose2d(12, 1, (2, 2), stride=(1, 1)),
-            Flatten(),
-            nn.Sigmoid()
-        )
-
-        # # 32x32 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2 * 1024, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #                              nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #                              nn.Linear(1024, 1024),
-        #                              nn.Sigmoid()
-        #                              )
-
-        # 48x48 architecture
-        # self.encoder = nn.Sequential(
-        #     nn.Conv2d(in_channels=2, out_channels=4, kernel_size=5, stride=2),
-        #     # nn.LayerNorm((4, 10, 10)),
-        #     nn.Mish(),
-        #     nn.Conv2d(in_channels=4, out_channels=4, kernel_size=5, stride=2),
-        #     # nn.LayerNorm((4, 3, 3)),
-        #     nn.Mish(),
-        #     Flatten(),
-        #     nn.Linear(324, 128), nn.Mish(), nn.Linear(128, params.z_dim)
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 9*16),
-        #     nn.Mish(),
-        #     nn.Linear(144, 1024), nn.Mish(),
-        #     nn.Linear(1024, 2304),
-        #     nn.Sigmoid()
-        # )
+        self.encoder, self.decoder = two_image_networks(params, params.enc_dim)
 
         self.f = PolynomialNetwork_t(params.z_dim, params.z_dim, params.f_degree, lim=params.lim, sc=params.sc)
         self.g = PolynomialNetwork(params.z_dim, params.z_dim * params.u_dim, params.g_degree, lim=params.lim, sc=params.sc)
@@ -818,66 +648,7 @@ class ContrastiveModelNN(nn.Module):
     """
     def __init__(self, params):
         super(ContrastiveModelNN, self).__init__()
-        x_channels = 1
-
-        # # # 16x16 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2*256, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #      nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #      nn.Linear(1024, 256),
-        #      nn.Sigmoid()
-        # )
-
-        # # 24x24 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2*576, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #      nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #      nn.Linear(1024, 576),
-        #      nn.Sigmoid()
-        # )
-        self.encoder = nn.Sequential(
-            nn.Conv2d(in_channels=2, out_channels=4, kernel_size=6, stride=2),
-            # nn.LayerNorm((4, 10, 10)),
-            nn.Mish(),
-            nn.Conv2d(in_channels=4, out_channels=4, kernel_size=6, stride=2),
-            # nn.LayerNorm((4, 3, 3)),
-            nn.Mish(),
-            Flatten(),
-            nn.Linear(36, 128), nn.Mish(), nn.Linear(128, params.z_dim)
-        )
-        self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 9*16),
-            nn.Mish(),
-            View((-1, 16, 3, 3)),
-            nn.ConvTranspose2d(16, 16, (5, 5), stride=(3, 3)),
-            nn.LayerNorm((16, 11, 11)),
-            nn.Mish(),
-            nn.ConvTranspose2d(16, 12, (3, 3), stride=(2, 2)),
-            nn.LayerNorm((12, 23, 23)),
-            nn.Mish(),
-            nn.ConvTranspose2d(12, 1, (2, 2), stride=(1, 1)),
-            Flatten(),
-            nn.Sigmoid()
-        )
-
-        # # 32x32 architecture
-        # self.encoder = nn.Sequential(
-        #     Flatten(),
-        #     nn.Linear(2 * 1024, 1024), nn.ReLU(), nn.Linear(1024, 512), nn.ReLU(),
-        #     nn.Linear(512, params.z_dim)  # , nn.Tanh()
-        # )
-        # self.decoder = nn.Sequential(nn.Linear(params.y_red_dim, 1024),
-        #                              nn.ReLU(), nn.Linear(1024, 1024), nn.ReLU(),
-        #                              nn.Linear(1024, 1024),
-        #                              nn.Sigmoid()
-        #                              )
+        self.encoder, self.decoder = two_image_networks(params, params.z_dim)
 
         self.f = nn.Sequential(nn.Linear(params.z_dim, 128),
                                      nn.ReLU(), nn.Linear(128, 128), nn.ReLU(),

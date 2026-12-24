@@ -4,11 +4,10 @@ from torch import nn
 
 class CustomDataset(Dataset):
     def __init__(self, data_path, data_path_dino, device, z_dim, init_z=None):
-        # _, _, self.data_x = torch.load(data_path) # states
         if data_path_dino is None:
             self.data_x, self.data_z = torch.load(data_path)  # states
         else:
-            _, self.data_x = torch.load(data_path)  # states
+            *_, self.data_x = torch.load(data_path)  # the states are the last entry
             self.data_z = torch.load(data_path_dino) # dino labels
 
     def __len__(self):
@@ -18,9 +17,8 @@ class CustomDataset(Dataset):
         return self.data_z[index], self.data_x[index]
 
 class CustomDatasetDinoErr(Dataset):
-    def __init__(self, data_path, err, device, z_dim, init_z=None):
-        # _, self.data_x = torch.load(data_path)  # states
-        self.data_x, _ = torch.load(data_path)  # states
+    def __init__(self, data_path, err, device, z_dim, init_z=None, states=0):
+        self.data_x = torch.load(data_path)[states]  # states: their position in the file, 0 or 1
         self.data_err = err
 
     def __len__(self):

@@ -1,7 +1,7 @@
 from typing import Any
 from vision_sls.dyn.model import Model, Vector
 import numpy as np
-# import control
+from scipy.linalg import solve_discrete_are
 
 class LTI(Model):
     """x_{k+1} = A x_k + B u_k. E scales the noise of a step directly, not of a time derivative."""
@@ -32,7 +32,8 @@ class LTI(Model):
 
         self.g = np.concatenate([hx, hu])
 
-    # def build_controller(self, Q, R):
-    #     K, S, E = control.lqr(self.A, self.B, Q, R)
-    #     self.Kf = K
-    #     return K
+    def build_controller(self, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
+        """Sets and returns the gain Kf of the infinite-horizon LQR, u = -Kf x."""
+        P = solve_discrete_are(self.A, self.B, Q, R)
+        self.Kf = np.linalg.solve(R + self.B.T @ P @ self.B, self.B.T @ P @ self.A)
+        return self.Kf

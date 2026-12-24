@@ -1,6 +1,8 @@
 """The trained networks and the noise that the planners assume, on the DINOv2 features of images that are in the repository."""
 
+import runpy
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +12,7 @@ DotMap = pytest.importorskip("dotmap").DotMap
 
 from vision_sls.dyn.turtlebot_of import Turtlebot_OF  # noqa: E402
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF  # noqa: E402
+from vision_sls.experiments import components  # noqa: E402
 from vision_sls.experiments.scenarios import PARKING_OFFSET  # noqa: E402
 from vision_sls.perception.bounds import QuadrotorNoiseBound  # noqa: E402
 from vision_sls.perception_utils import networks  # noqa: E402
@@ -38,6 +41,19 @@ def test_car_network_stays_within_its_noise_bound(monkeypatch):
     error, bound = np.abs(measured - x @ m.C.T).max(axis=1), np.asarray(m.get_disturbance(x.T))
     assert np.mean(error <= bound) >= 0.97
     assert np.median(bound) < 0.15  # and the bound is not loose: the car sees its position to about 10 cm
+
+
+def test_replayed_errors_are_those_of_the_original_images(monkeypatch):
+    """At the calibration states, also after a full turn: the images are the same."""
+    monkeypatch.setitem(components.PERCEPTIONS, "replay", None)  # the script registers it; removed after the test
+    replay = runpy.run_path(str(EXPE / "parking_lot/replay_errors.py"))
+    C = np.asarray(Unicycle_OF().C)
+    states, features = replay["calibration"]()
+    expected = replay["errors"](features, states, C)
+    perception = components.PERCEPTIONS["replay"](SimpleNamespace(model=SimpleNamespace(C=C)), None)
+    for turn in (0.0, 2 * np.pi):
+        turned = states[:100] + np.array([0.0, 0.0, turn, 0.0])
+        np.testing.assert_allclose(perception.measure(turned, np.zeros((100, 3))) - turned @ C.T, expected[:100], atol=1e-6)
 
 
 @pytest.mark.parametrize("checkpoint", ["turtlebot_train.pt", "turtlebot_val.pt"])

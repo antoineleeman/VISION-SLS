@@ -4,7 +4,8 @@ The robot is placed at each state rather than simulated: the dynamics come from 
 The perception networks were trained on these images, with the hardware OpenGL renderer that needs the GUI.
 
 They were rendered on an NVIDIA GPU. Those of Apple differ in two details, small to the eye but not to the networks; on a Mac,
-ParkingLotCamera makes up for them. The images of QuadrotorCamera agree without it. We found both by comparing with the camera image in the figure of the paper, pixel by pixel:
+ParkingLotCamera makes up for them, while the images of QuadrotorCamera agree as they are. We found both by comparing with the
+camera image in the figure of the paper, pixel by pixel:
 
 - textures are one row lower and shrunk differently, see as_on_nvidia;
 - NVIDIA rounds the colour and opacity of a transparent body to 8 bits before blending, see ROOF.

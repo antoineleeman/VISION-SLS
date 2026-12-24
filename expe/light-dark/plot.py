@@ -7,6 +7,11 @@ import os
 from PIL import Image, ImageDraw
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.util.figures import parser_for, save
+
+parser = parser_for("Fig. 3 (c): light-dark, from data/light-dark.npz and data/rollout.npz")
+parser.add_argument("--errors", action="store_true", help="print how far the rollouts are from the plan")
+args = parser.parse_args()
 
 m = LightDark_OF()
 base_path = os.path.dirname(__file__)
@@ -23,8 +28,9 @@ feedback_error = rollout_data["feedback_error"]
 feedback_error_terminal = rollout_data["feedback_error_terminal"]
 openloop_error = rollout_data["openloop_error"]
 openloop_error_terminal = rollout_data["openloop_error_terminal"]
-# print("feedback error: {:.3f}, {:.3f}".format(feedback_error, feedback_error_terminal))
-# print("openloop error: {:.3f}, {:.3f}".format(openloop_error, openloop_error_terminal))
+if args.errors:
+    print("feedback error: {:.3f}, at the end {:.3f}".format(feedback_error, feedback_error_terminal))
+    print("openloop error: {:.3f}, at the end {:.3f}".format(openloop_error, openloop_error_terminal))
 
 plt.rcParams.update({
     "text.usetex": True,
@@ -137,8 +143,4 @@ ax.set_aspect('equal', adjustable='box')
 
 plt.tight_layout()
 
-# file_path = "imgs/light_dark.pdf"
-# plt.savefig(file_path, format="pdf", dpi=300, bbox_inches='tight')
-os.makedirs("imgs", exist_ok=True)
-file_path = "imgs/light_dark.png"
-plt.savefig(file_path, format="png", dpi=300, bbox_inches='tight')
+save(fig, "imgs/light_dark.png", args.pdf, dpi=300, bbox_inches='tight')

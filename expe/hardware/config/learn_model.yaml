@@ -10,7 +10,10 @@ model:
   z_dim: 1024
   u_dim: 2
   y_red_dim: 3
-  x_dim: 3
+  x_dim: 3 # states beyond those of the dataset are drawn at random
+  hidden: null # sizes of the hidden layers, such as [512, 512]; null for those of the network
+  activation: null # Mish, Tanh, ReLU, ...; null for GELU
+  output_activation: null # such as Tanh; null for none
 
 losses:
   weight_CPC: 1.0
@@ -23,12 +26,14 @@ saving:
 
 train:
   wandb:
-    enabled: True
+    enabled: False # sends the settings and losses to wandb.ai; needs pip install wandb
     project: null
     entity: null
   lr: 1e-3
   epochs: 1000 #10000
   batch_size: 64
-  load_ckpt: "../data/checkpoints/unicycle/unicycle_checkpoint.pt"
+  decay: null # {epochs: 5000, factor: 0.95}: lower the learning rate in steps too
+  warm_start: False # start from load_ckpt
+  load_ckpt: "checkpoints/turtlebot_val.pt"
   save_ckpt_train: "checkpoints/turtlebot_train.pt"
   save_ckpt_val: "checkpoints/turtlebot_val.pt"

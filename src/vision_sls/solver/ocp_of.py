@@ -33,13 +33,15 @@ class OCP_OF(OCP):
         else:
             raise ValueError('Model type not supported')
 
-    # @staticmethod
-    # def kalman_step(A, C, Q, R, S):
-    #     # Predict the covariance
-    #     S_pred = A @ S @ A.T + Q
-    #     # Kalman gain
-    #     L = np.linalg.solve(C @ S_pred @ C.T + R, S_pred @ C.T).T  # Equivalent to: (S_pred @ C.T @ np.linalg.inv(...))
-    #     S_new = S_pred - L @ C @ S_pred
-    #     return L, S_new
+    @staticmethod
+    def kalman_step(A: np.ndarray, C: np.ndarray, Q: np.ndarray, R: np.ndarray, S: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """One step of a Kalman filter, for comparison with the estimation in our controller.
+
+        :param S: covariance of the state before the step; Q and R those of the process and sensor noise
+        :return: gain L and covariance of the state after the measurement
+        """
+        S_pred = A @ S @ A.T + Q
+        L = np.linalg.solve(C @ S_pred @ C.T + R, C @ S_pred).T
+        return L, S_pred - L @ C @ S_pred
 
 

@@ -4,6 +4,9 @@ import numpy as np
 from matplotlib import pyplot as plt
 import matplotlib.gridspec as gridspec
 from PIL import Image, ImageDraw
+from vision_sls.util.figures import parser_for, save
+
+args = parser_for("Fig. 5: the quadrotor and its baselines").parse_args()
 
 plt.rcParams.update({
     "text.usetex": True,
@@ -111,9 +114,7 @@ for row in range(2):
         ax.axis("off")
         axes.append(ax)
 
-os.makedirs("imgs", exist_ok=True)
-fig.savefig("imgs/quad_perception.png", format="png", dpi=300, bbox_inches='tight')
-# fig.savefig("imgs/quad_perception.pdf", format="pdf", dpi=300, bbox_inches='tight')
+save(fig, "imgs/quad_perception.png", args.pdf, dpi=300, bbox_inches='tight')
 
 # ------------------------------------------
 fig, ax = plt.subplots(1, 1, figsize=(10,6))

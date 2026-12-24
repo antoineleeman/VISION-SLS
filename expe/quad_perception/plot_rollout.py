@@ -5,6 +5,12 @@ import shutil
 import time
 from matplotlib import pyplot as plt
 import matplotlib.patches as patches
+from vision_sls.util.figures import parser_for, save
+
+parser = parser_for("States of the quadrotor over time, from the plan and rollouts in data")
+parser.add_argument("--index", type=int, default=0, help="start and goal")
+parser.add_argument("--open-loop", action="store_true", help="draw the rollouts without feedback too")
+args = parser.parse_args()
 
 base_path = os.path.dirname(__file__)
 
@@ -12,12 +18,9 @@ from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 m = Quad10d_OF()
 m.dt = 0.15
 
-# x0 = np.array([0.9, 3.1, 1., 0.001, 0.001, 0.001, 0.001, -0.001, -0.001, -0.001]) 
-# xG = np.array([-1.5, 2.5, 1.4, 0.001, 0.001, 0.001, -0.001, -0.001, -0.001, -0.001]) 
-
 delay = True
 N = 35 
-data = np.load("data/quad10d_perception_0.npz")
+data = np.load(f"data/quad10d_perception_{args.index}.npz")
 primal_x = data["nominal_traj"]
 primal_u = data["nominal_input"]
 Phi_xx = data["Phi_xx"]
@@ -28,7 +31,7 @@ tube = data["backoff"]
 tube_f = data["backoff_f"]
 tubes = np.vstack([tube[:,:m.nx], tube_f[:m.nx]])
 
-rollouts = np.load("data/rollout_0.npz")
+rollouts = np.load(f"data/rollout_{args.index}.npz")
 rollout_states = rollouts["rollout_states"]
 rollout_states_open = rollouts["rollout_states_open"]
 
@@ -48,14 +51,16 @@ for rollout in range(rollout_states.shape[0]):
             label='closed-loop rollout' if rollout == 0 else None
         )
         
-        # axes[row][col].plot(
-        #     np.arange(N + 1), states_open[idx, :],
-        #     c='b', linestyle='--', linewidth=1.0, alpha=0.9,
-        #     label='open-loop rollout' if rollout == 0 else None
-        # )
+        if args.open_loop:
+            axes[row][col].plot(
+                np.arange(N + 1), states_open[idx, :],
+                c='b', linestyle='--', linewidth=1.0, alpha=0.9,
+                label='open-loop rollout' if rollout == 0 else None
+            )
 
 # --- GREEN TUBES WITH ALPHA ---
-state_names = [r'Position $p_x$ [m]', r'Position $p_y$ [m]', r'Heading $\theta$ [rad]', r'Speed $v$ [m/s]']
+state_names = [r'$p_x$ [m]', r'$p_y$ [m]', r'$p_z$ [m]', r'$v_x$ [m/s]', r'$v_y$ [m/s]', r'$v_z$ [m/s]',
+               r'Tilt $\theta_x$ [rad]', r'Tilt $\theta_y$ [rad]', r'Tilt rate $\omega_x$ [rad/s]', r'Tilt rate $\omega_y$ [rad/s]']
 t = np.arange(N+1)
 
 for idx in range(m.nx):
@@ -80,12 +85,10 @@ for idx in range(m.nx):
 
     # axis labels
     axes[row][col].grid(True, linestyle='--', linewidth=0.6, alpha=0.4)
-    # axes[row][col].set_ylabel(state_names[idx])
+    axes[row][col].set_ylabel(state_names[idx])
     if row  == 1:
         axes[row][col].set_xlabel('Time step $k$')
 
 axes[0, 0].legend(loc='best')
 
-# fig.savefig("imgs/rollout.pdf", format="pdf", dpi=300)
-os.makedirs("imgs", exist_ok=True)
-fig.savefig("imgs/rollout.png", format="png", dpi=300)
+save(fig, "imgs/rollout.png", args.pdf, dpi=300)
