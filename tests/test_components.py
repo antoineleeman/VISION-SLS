@@ -199,7 +199,7 @@ def test_open_loop_controller_matches_the_open_loop_rollouts(stored):
 
 @pytest.mark.parametrize(("name", "simulator", "perception"), [("light-dark", "model", "model"),
                                                                ("parking-lot", "pybullet", "dino"),
-                                                               ("quadrotor", "pybullet", "dino")])
+                                                               ("quadrotor", "pybullet", "dino"), ("f1tenth", "lidar", "lidar")])
 def test_registry_resolves_the_defaults(name, simulator, perception):
     scenario = make_scenario(ExperimentConfig(name))
     names = registry.resolve(scenario, ExperimentConfig(name))
@@ -243,7 +243,7 @@ def test_sweep_rejects_wrong_axes(axis, tmp_path):
         sweep(["light-dark", "--vary", axis, "--output", str(tmp_path)])
 
 
-@pytest.mark.parametrize("name", ["turtlebot", "parking-lot-sdp"])  # the humanoid needs its compiled dynamics
+@pytest.mark.parametrize("name", ["turtlebot", "parking-lot-sdp", "f1tenth"])  # the humanoid needs its compiled dynamics
 def test_single_task_experiments(name):
     scenario = make_scenario(ExperimentConfig(name))
     assert scenario.x0.shape == (scenario.model.nx,)

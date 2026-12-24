@@ -2,11 +2,13 @@ import os
 from dataclasses import fields, replace
 from pathlib import Path
 
+import casadi as ca
 import numpy as np
 import pytest
 from scipy.linalg import block_diag
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
+from vision_sls.dyn.turtlebot_of import Turtlebot_OF
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 from vision_sls.experiments import ExperimentConfig
 from vision_sls.experiments.scenarios import make_scenario
@@ -263,6 +265,22 @@ def test_gradient_of_the_tube_cost_uses_the_noise_of_the_tube(delayed):
         dx, du = rng.standard_normal(x.shape), rng.standard_normal(u.shape)
         slope = (cost(x + h * dx, u + h * du) - cost(x - h * dx, u - h * du)) / (2 * h)
         assert stacked(dx, du) @ gradient == pytest.approx(slope, rel=1e-6)
+
+
+def test_tube_cost_is_not_derived_for_constant_noise(monkeypatch):
+    """The derivatives are zero, exactly as when they are derived."""
+    m, N, rng = Turtlebot_OF(), 5, np.random.default_rng(0)
+    linearizer, weights = Linearizer(m), TubeWeights(np.eye(m.nx), np.eye(m.nu), np.eye(m.nx))
+    response = SystemResponse(*(rng.standard_normal((N + 1, N + 1, *shape)) for shape in
+                                ((m.nx, m.nw), (m.nu, m.nw), (m.nx, m.nv), (m.nu, m.nv))))
+    plan = rng.standard_normal(m.nx * (N + 1) + m.nu * N + m.ni_f)
+    model = TubeCostModel(m, N, weights, linearizer.E_fun, linearizer.F_fun)
+    assert model.constant
+    monkeypatch.setattr(ca, "depends_on", lambda *_: True)
+    derived = TubeCostModel(m, N, weights, linearizer.E_fun, linearizer.F_fun)
+    assert not derived.constant
+    for found, expected in zip(model.quadratize(plan, response), derived.quadratize(plan, response), strict=True):
+        np.testing.assert_array_equal(np.array(found), np.array(expected))
 
 
 @pytest.mark.parametrize("qp_solver", ["qpoases", "osqp"])

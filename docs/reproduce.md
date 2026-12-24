@@ -53,6 +53,7 @@ Each experiment has a folder in `expe`; run its scripts from there. A planner sc
 | Fig. 4 | 4D car | `expe/parking_lot`: `python main_parking_lot.py` for each variant (`nonrobust` with the paper settings, see below), `python run_parking_lot_dino.py` for `ours` and `nonrobust`, `python plot.py` | minutes |
 | Fig. 5 | quadrotor | `expe/quad_perception`: `python main_quad10d_perception.py` for each variant, `python run_quad_dino.py` for `ours` and `nonrobust`, `python plot_with_baselines.py` | minutes |
 | Table I | all four | the sweeps below | hours |
+| Sec. VIII-A | F1/10 car | `expe/f1tenth`: `python train_lidar.py` to train the network again, then the command below | minutes |
 | Learned CBF baseline | 4D car | `expe/learned_cbf`: `python generate_cbf_data.py`, `python train_cbf.py`, then the sweep below | hours |
 | Table II | 4D car | `expe/parking_lot`: `python train_error_bound.py`, `python verify_perception.py` | |
 
@@ -88,6 +89,17 @@ for v in ('ours', 'CE', 'nonrobust'):
     print(v, 'SR %.2f%%' % (100 * s.mean(float(x['success_rate']) for x in r)), 'CVR %.2f%%' % (100 * s.mean(float(x['violation_rate']) for x in r)))" table1/paper/parking-lot/sweep.csv
 ```
 
+**F1/10 car (Sec. VIII-A).** The car drives 14 m along a hallway and measures with a LiDAR, 100 rollouts from random positions across the hallway:
+
+```
+python -m vision_sls.experiments --config expe/configs/f1tenth.yaml --output results/f1tenth
+```
+
+All rollouts are safe (constraint violation rate 0%), as in the paper. The 93% that the paper compares with is from the article of Yang et al.; their controller is not in this repository. Differences from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
+
+- **The network is trained again**, since the original weights are not in its repository, for the measurement matrix `C` of the original one. The plan assumes a constant noise bound of 0.5, which holds for 99.9% of the scans at states between those of the training.
+- **The LiDAR is written anew**, since the original simulator is under the GPL. It gives the same distances.
+
 **Learned CBF.** The baseline follows a nominal IPOPT trajectory and replaces the inputs after which a network, trained on images of the scene, sees the car too close to an obstacle. It observes the true state and may render the image of any state, which our controller cannot. The trained network is in the repository, so the first two commands are only needed to train it again:
 
 ```
@@ -118,7 +130,7 @@ Notes on single results:
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
 - **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`.
 - **Table II.** `train_error_bound.py` fits the bound to 250 calibration points; for the other columns, change `sample_num` in the script and the file name that `verify_perception.py` loads. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`) are in this repository.
-- **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the F1/10 comparison (Sec. VIII-A), the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
+- **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
 
 Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.

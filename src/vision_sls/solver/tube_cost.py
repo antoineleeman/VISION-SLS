@@ -13,7 +13,9 @@ class TubeCostModel:
 
     :param delayed_noise: noise j of the sensor comes from the state before, as in Linearizer.along, not from state j
     :param delayed_process_noise: noise j of the process comes from the step before, as in Linearizer.along
-    :param convex: drop the negative curvature of the Hessian"""
+    :param convex: drop the negative curvature of the Hessian
+
+    If the noise does not depend on the plan, both are zero, and are not derived: that takes minutes for 150 steps."""
 
     MIN_CURVATURE = 0.01
 
@@ -28,6 +30,10 @@ class TubeCostModel:
         E_steps = [max(k - 1, 0) if delayed_process_noise else k for k in times]
         E = [E_fun(x[k], u[k]) for k in E_steps]
         F = [F_fun(x[max(k - 1, 0)] if delayed_noise else x[k]) for k in times]
+        self.size = plan.shape[0]
+        self.constant = not ca.depends_on(ca.veccat(*E, *F), plan)
+        if self.constant:
+            return
 
         Phi_xx, Phi_ux, Phi_xy, Phi_uy = (
             [[ca.SX.sym(f"{name}_{k}_{j}", *shape) for j in times] for k in times]
@@ -55,6 +61,8 @@ class TubeCostModel:
         self.hessian_fun = ca.Function("tube_cost_hessian", inputs, [ca.hessian(tube_cost, z)[0]])
 
     def quadratize(self, plan: np.ndarray, response: SystemResponse) -> tuple[ca.DM, ca.DM]:
+        if self.constant:
+            return ca.DM.zeros(self.size, 1), ca.DM(self.MIN_CURVATURE * np.eye(self.size))
         # each block column by column, as CasADi stores it
         blocks = [tensor.transpose(0, 1, 3, 2).ravel().astype(float) for tensor in (response.xx, response.ux, response.xy, response.uy)]
         hessian = np.array(self.hessian_fun(plan, *blocks))

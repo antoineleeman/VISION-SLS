@@ -319,6 +319,39 @@ def turtlebot(index: int = 0) -> Scenario:
                     plan_name="turtlebot")
 
 
+def hallway_lidar(assets: Path) -> Any:
+    from vision_sls.simulation.hallway import HallwayLidar
+
+    return HallwayLidar()
+
+
+def lidar_network(assets: Path, model: Any) -> Any:
+    from vision_sls.perception.lidar import LidarPerception
+
+    return LidarPerception.load(assets / "data/lidar_network.pt")
+
+
+def sample_across_the_hallway(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
+    """Start anywhere up to 0.5 m from the middle of the hallway, then random directions at every step."""
+    uniform = sample_uniform(m, N, rng, rollout)
+    return Disturbance(uniform.process, uniform.sensor, np.array([rng.uniform(-1, 1), 0.0, 0.0]))
+
+
+def f1tenth(index: int = 0) -> Scenario:
+    """The F1/10 car, which drives 14 m along a hallway and measures with a LiDAR. Safe: no constraint violation, which
+    are the walls for the position."""
+    from vision_sls.dyn.f1tenth_of import F1Tenth_OF
+
+    if index:
+        raise IndexError("the F1/10 car has one task only")
+    m = F1Tenth_OF()
+    return Scenario(model=m, N=150, Q=np.eye(m.nx), R=0.5 * np.eye(m.nu), Qf=np.diag([10.0, 10.0, 1.0]),
+                    regularization=(1e6, 1e6, 1e6), x0=np.array([0.0, -5.0, np.pi / 2]), xG=np.array([0.0, 9.0, np.pi / 2]),
+                    solver={"H_reg_coef": 1e-6}, sample=sample_across_the_hallway, plan_name="f1tenth",
+                    simulate_after_planning=True, simulator="lidar", perception="lidar", assets="f1tenth",
+                    camera=hallway_lidar, network=lidar_network)
+
+
 def g1_camera(assets: Path | None) -> Any:
     from vision_sls.simulation.pybullet_scenes import G1Camera
 
@@ -354,6 +387,7 @@ SCENARIOS: dict[str, Callable[[int], Scenario]] = {
     "humanoid": humanoid,
     "turtlebot": turtlebot,
     "parking-lot-sdp": parking_lot_sdp,
+    "f1tenth": f1tenth,
 }
 
 
