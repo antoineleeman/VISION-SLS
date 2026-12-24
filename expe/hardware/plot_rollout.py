@@ -8,8 +8,13 @@ from matplotlib import pyplot as plt
 from vision_sls.util.footnote import add_footnote_time
 import matplotlib.gridspec as gridspec
 from PIL import Image, ImageDraw
+from vision_sls.util.figures import parser_for, save
 
 if __name__ == '__main__':
+    parser = parser_for("Fig. 1 (c-e): the plan of the TurtleBot and its three runs")
+    parser.add_argument("--number-runs", action="store_true", help="a name for each run in the legend")
+    parser.add_argument("--title")
+    args = parser.parse_args()
     m = Turtlebot_OF()
 
     N = 60 # horizon length
@@ -63,11 +68,11 @@ if __name__ == '__main__':
     files = ["visited_poses_DINO_1_6.npz", "visited_poses_DINO_1_10.npz", "visited_poses_DINO_1_11.npz"]
 
     for i, file in enumerate(files):
-        # label = f"rollout {i+1}"
         actual_traj = np.load(file)
         actual_traj = actual_traj["visited_poses"]
-        # ax.plot(actual_traj[0,:], actual_traj[1,:], 'b--', linewidth=2.5, label=label)
-        if i == 0:
+        if args.number_runs:
+            ax.plot(actual_traj[0,:], actual_traj[1,:], '--', linewidth=2.5, label=f"Rollout {i+1}")
+        elif i == 0:
             ax.plot(actual_traj[0,:], actual_traj[1,:], 'b--', linewidth=2.5, label="Rollout")
         else:
             ax.plot(actual_traj[0,:], actual_traj[1,:], 'b--', linewidth=2.5)
@@ -82,7 +87,8 @@ if __name__ == '__main__':
 
     ax.legend()
 
-    # ax.set_title("SCP-OF-SLS")
+    if args.title:
+        ax.set_title(args.title)
     ax.set_xlabel("$p_x$")
     ax.set_ylabel("$p_y$")
     ax.grid(True)
@@ -103,11 +109,5 @@ if __name__ == '__main__':
             axs.append(ax)
 
     # Save the plot
-    # plt.tight_layout()
-    # file_path = "imgs/" + "turtlebot_rollout" + ".pdf"
-    # plt.savefig(file_path, format="pdf", dpi=300, bbox_inches='tight')
-    os.makedirs("imgs", exist_ok=True)
-    file_path = "imgs/" + "turtlebot_rollout" + ".png"
-    plt.savefig(file_path, format="png", dpi=300, bbox_inches='tight')
-    # plt.close()
+    save(fig, "imgs/turtlebot_rollout.png", args.pdf, dpi=300, bbox_inches='tight')
     

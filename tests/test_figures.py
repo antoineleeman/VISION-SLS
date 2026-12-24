@@ -5,6 +5,7 @@ closed loop is the real one up to that distance. For the quadrotor there are no 
 nothing, and only the files are checked.
 """
 
+import json
 import runpy
 import shutil
 from pathlib import Path
@@ -59,7 +60,7 @@ def backbone(monkeypatch):
     return install
 
 
-def draw(script, folder, monkeypatch):
+def draw(script, folder, monkeypatch, *options):
     """Run a figure script in a folder with its data, without LaTeX and at a low resolution."""
     text = (EXPE / script).read_text()
     assert '"text.usetex": True' in text
@@ -67,6 +68,7 @@ def draw(script, folder, monkeypatch):
     copy.write_text(text.replace('"text.usetex": True', '"text.usetex": False').replace("dpi=300", "dpi=40")
                     .replace('"figure.dpi": 300', '"figure.dpi": 40'))
     monkeypatch.chdir(folder)
+    monkeypatch.setattr("sys.argv", [script, *map(str, options)])
     with matplotlib.rc_context():
         runpy.run_path(str(copy), run_name="__main__")
     matplotlib.pyplot.close("all")
@@ -86,6 +88,10 @@ def test_light_dark_figure(tmp_path, monkeypatch):
     assert main(["light-dark", "ours", "3", "--output", str(tmp_path)]) == 0
     draw("light-dark/plot.py", tmp_path, monkeypatch)
     draw("light-dark/plot_scaling.py", tmp_path, monkeypatch)
+    measured = {tube: {N: {"seconds": seconds * int(N), "tube_cost": 600.0 + int(N)} for N in ("20", "30")}
+                for tube, seconds in (("riccati", 0.1), ("mosek", 2.0))}
+    (tmp_path / "scaling.json").write_text(json.dumps(measured))
+    draw("light-dark/plot_scaling.py", tmp_path, monkeypatch, "--measured", tmp_path / "scaling.json")
     for image in (tmp_path / "imgs").iterdir():
         assert_drawn(image)
     assert len(list((tmp_path / "imgs").iterdir())) >= 2
@@ -113,6 +119,8 @@ def test_parking_lot_through_images(tmp_path, backbone, monkeypatch):
     (tmp_path / "video_frames_CE").rename(tmp_path / "video_frames")
     draw("parking_lot/plot.py", tmp_path, monkeypatch)
     assert_drawn(tmp_path / "imgs/parking_lot_full.png")
+    draw("parking_lot/plot.py", tmp_path, monkeypatch, "--nonrobust-rollout", 0, "--zoom", -0.75, -0.25, 0.75, 1.25)
+    assert_drawn(tmp_path / "imgs/parking_lot_zoom.png")
 
 
 def test_quadrotor_through_images(tmp_path, backbone, monkeypatch):

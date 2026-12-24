@@ -29,38 +29,11 @@ def optimize_tube(m: Any, N: int, A_list: Any, B_list: Any, C_list: Any, E_list:
     # Define the cost function
     cost: Any = 0
 
-    # Add the system response matrix constraints in cost function
-    # Q_reg = np.sqrt(Q_reg)
-    # R_reg = np.sqrt(R_reg)
-    # Q_reg_f = np.sqrt(Q_reg_f)
-
-    # Q_reg_blk = block_diag(np.kron(np.eye(N), Q_reg), Q_reg_f)
-    # R_reg_blk = np.kron(np.eye(N + 1), R_reg)
-    # # concatenate the Phi matrices
-    # Phi_mat = cp.hstack([cp.vstack([Phi_xx_mat, Phi_ux_mat]), cp.vstack([Phi_xy_mat, Phi_uy_mat])])
-
-    # error_bounds = block_diag(*E_list)
-    # error_bounds = block_diag(error_bounds, *F_list)
-    
-    # cost += cp.sum_squares(block_diag(Q_reg_blk, R_reg_blk) @ Phi_mat @ error_bounds)
-
     G = np.asarray(m.G)
     Gf = np.asarray(m.Gf)
 
     def quad_form_diag(G_mat: np.ndarray, eta_vec: np.ndarray) -> Any:
         return G_mat.T @ (G_mat * eta_vec[:, None])
-    
-    # for jj in range(N):
-    #     E_j = E_list[jj]
-    #     F_j = F_list[jj]
-    #     for kk in range(jj, N):
-    #         Cost_k = quad_form_diag(G, eta[kk, jj])
-    #         Q_reg_k = np.sqrt(Q_reg + Cost_k[:nx, :nx])
-    #         R_reg_k = np.sqrt(R_reg + Cost_k[nx:, nx:])
-    #         cost += cp.sum_squares(Q_reg_k @ Phi_xx[kk][jj] @ E_j)
-    #         cost += cp.sum_squares(R_reg_k @ Phi_ux[kk][jj] @ E_j)
-    #         cost += cp.sum_squares(Q_reg_k @ Phi_xy[kk][jj] @ F_j)
-    #         cost += cp.sum_squares(R_reg_k @ Phi_uy[kk][jj] @ F_j)
 
     eta_arr = np.asarray(eta)
 
