@@ -8,6 +8,14 @@ from PIL import Image, ImageDraw
 from matplotlib.gridspec import GridSpec
 
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+from vision_sls.util.figures import letter, parser_for, save
+
+parser = parser_for("Fig. 4: the 4D car and its baselines, from the plans and rollouts in data")
+parser.add_argument("--letters", action="store_true", help="letters (a) and (b) in the first two panels too")
+parser.add_argument("--nonrobust-rollout", type=int, metavar="INDEX", help="draw only this rollout of the non-robust plan")
+parser.add_argument("--zoom", type=float, nargs=4, metavar=("X_MIN", "X_MAX", "Y_MIN", "Y_MAX"),
+                    help="save a second figure of this part of the map, such as --zoom -0.75 -0.25 0.75 1.25")
+args = parser.parse_args()
 
 plt.rcParams.update({
     "text.usetex": True,
@@ -92,7 +100,6 @@ for (u, v, r) in circles_px:
                           edgecolor=(1, 0, 0, 0.3), lw=2)
     ax.add_patch(circ)
 
-# traj_px = []
 traj_u = []
 traj_v = []
 for t in range(X_fast.shape[1]):
@@ -121,15 +128,8 @@ for i in range(X_fast.shape[1]):
     h.set_edgecolor(tube_color_nominal)
     h.set_alpha(0.5)
 
-# ax.text(
-#     0.02, 0.1, r"\textbf{(a)}",
-#     transform=ax.transAxes,   # axes-relative coordinates
-#     fontsize=40,
-#     fontweight="bold",
-#     color="white",            # or black, depending on background
-#     va="top",
-#     ha="left"
-# )
+if args.letters:
+    letter(ax, "a", 0.02, 0.1, "white")
 
 ax.set_xlim(0, im_w)
 ax.axis("off")
@@ -201,18 +201,10 @@ tube_color_unrobust = "tab:yellow"  # pick a distinct color
 tube_handles_unrobust = []
 
 unrobust_line, = ax.plot(X_fast_unrobust[0, :], X_fast_unrobust[1, :], 'y-', linewidth=1, label='unrobust trajectory')
-for i in range(rollout_states_unrobust.shape[0]):
+for i in range(rollout_states_unrobust.shape[0]) if args.nonrobust_rollout is None else [args.nonrobust_rollout]:
     unrobust_rollout_line, = ax.plot(rollout_states_unrobust[i, 0, :], rollout_states_unrobust[i, 1, :], 'y--', linewidth=1, label='Rollout')
-# unrobust_rollout_line, = ax.plot(rollout_states_unrobust[8, 0, :], rollout_states_unrobust[8, 1, :], 'y--', linewidth=1, label='Rollout')
-# ax.text(
-#     0.01, 0.08, r"\textbf{(b)}",
-#     transform=ax.transAxes,   # axes-relative coordinates
-#     fontsize=40,
-#     fontweight="bold",
-#     color="black",            # or black, depending on background
-#     va="top",
-#     ha="left"
-# )
+if args.letters:
+    letter(ax, "b", 0.01, 0.08, "black")
 
 # Build a clean legend (with proxies to avoid clutter)
 # Legend handles (now real Line2D objects)
@@ -328,24 +320,20 @@ tube_no_info = scp_solution_no_info_gather["backoff_x"]
 
 axes[2][0].plot(np.arange(N+1), tube[:,0], color=tube_color_nominal, label="optimal")
 axes[2][0].plot(np.arange(N+1), tube_no_info[:,0], color=tube_color_no_info_gather, label="CE")
-# axes[2][0].set_title("px")
 axes[2][0].set_ylabel("Tube width of $p_x$ [m]")
 axes[2][0].legend(labelspacing=0.2)
 
 axes[2][1].plot(np.arange(N+1), tube[:,1], color=tube_color_nominal)
 axes[2][1].plot(np.arange(N+1), tube_no_info[:,1], color=tube_color_no_info_gather)
-# axes[2][1].set_title("py")
 axes[2][1].set_ylabel("Tube width of $p_y$ [m]")
 
 axes[3][0].plot(np.arange(N+1), tube[:,2], color=tube_color_nominal)
 axes[3][0].plot(np.arange(N+1), tube_no_info[:,2], color=tube_color_no_info_gather)
-# axes[3][0].set_title("v")
 axes[3][0].set_xlabel("Time step k")
 axes[3][0].set_ylabel(r"Tube width of $\theta$ [rad]")
 
 axes[3][1].plot(np.arange(N+1), tube[:,3], color=tube_color_nominal)
 axes[3][1].plot(np.arange(N+1), tube_no_info[:,3], color=tube_color_no_info_gather)
-# axes[3][1].set_title("theta")
 axes[3][1].set_xlabel("Time step k")
 axes[3][1].set_ylabel("Tube width of $v$ [m/s]")
 
@@ -364,15 +352,12 @@ axes[2][1].grid(True, linestyle='--', linewidth=0.6, alpha=0.4)
 axes[3][0].grid(True, linestyle='--', linewidth=0.6, alpha=0.4)
 axes[3][1].grid(True, linestyle='--', linewidth=0.6, alpha=0.4)
 
-# file_path = "imgs/parking_lot_full.pdf"
-# plt.savefig(file_path, format="pdf", bbox_inches='tight')
-os.makedirs("imgs", exist_ok=True)
-file_path = "imgs/parking_lot_full.png"
-plt.savefig(file_path, format="png", bbox_inches='tight')
+save(fig, "imgs/parking_lot_full.png", args.pdf, bbox_inches='tight')
 
-# leg.remove()
-# ax_r.set_xlim(-0.75, -0.25)
-# ax_r.set_ylim(0.75, 1.25)
-# zoom_file_path = "imgs/parking_lot_zoom.png"
-# plt.savefig(zoom_file_path, format="png", dpi=300, bbox_inches='tight')
-# plt.close()
+if args.zoom:
+    leg.remove()
+    ax_r.set_xlim(*args.zoom[:2])
+    ax_r.set_ylim(*args.zoom[2:])
+    fig.canvas.draw()  # places the panels
+    panel = ax_r.get_tightbbox().transformed(fig.dpi_scale_trans.inverted())
+    save(fig, "imgs/parking_lot_zoom.png", args.pdf, dpi=300, bbox_inches=panel)

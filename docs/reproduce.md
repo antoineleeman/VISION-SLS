@@ -149,12 +149,16 @@ This took about 75 minutes on an M1 with `--jobs 3`. The means are close to the 
 
 Notes on single results:
 
-- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. To measure them again, change `N` of `light_dark` in `src/vision_sls/experiments/scenarios.py` and run `main_light_dark.py` (ours) and `run_benchmark_SDP.py` (MOSEK). Solve times depend on the computer.
+- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. The tube costs of ours are those of the paper to every digit; solve times depend on the computer.
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
 - **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`.
 - **Table II.** `train_error_bound.py` fits the bound to 250 calibration points; for the other columns, change `sample_num` in the script and the file name that `verify_perception.py` loads. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`) are in this repository.
 - **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
+
+**Options of the figures.** Every figure script has `--pdf` for a vector figure, and `--help` lists the rest: `--zoom`, `--letters` and `--nonrobust-rollout` for the 4D car, `--open-loop` for the quadrotor, `--states` and `--all` for the humanoid, `--number-runs` and `--title` for the TurtleBot.
+
+**Options of the training.** `expe/hardware/config/learn_model.yaml` sets the layers and activations, the weights of the loss, the decay of the learning rate, a start from trained weights, and logging to Weights & Biases (off by default: it sends the settings and losses to its server).
 
 Each plan and each set of rollouts comes with a record of the same name, such as `data/unicycle_of_perception_0.json`. `--config <record>` repeats a run. If the solver doesn't converge, the plan isn't saved and the record ends in `.failed.json`.
 

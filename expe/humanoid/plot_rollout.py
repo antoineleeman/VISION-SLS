@@ -5,16 +5,21 @@ import shutil
 import time
 from matplotlib import pyplot as plt
 import matplotlib.patches as patches
+from vision_sls.util.figures import parser_for, save
 
 base_path = os.path.dirname(__file__)
 device = 'cpu' 
 
-num_row = 2
-num_col = 2
-fig, axes = plt.subplots(num_row, num_col,figsize=(10, 6), constrained_layout=True)
-# num_row = 6
-# num_col = 10
-# fig, axes = plt.subplots(num_row, num_col,figsize=(100, 60), constrained_layout=True)
+parser = parser_for("States of the humanoid over time, from data/G1_robust.npz and data/G1_rollout.npz")
+parser.add_argument("--states", type=int, nargs="+", default=[20, 21, 22, 23], help="indices from 0 to 58, see state_names")
+parser.add_argument("--all", action="store_true", help="all 59 states, in imgs/G1_rollout_all.png")
+args = parser.parse_args()
+state_indices = list(range(59)) if args.all else args.states
+
+num_col = 10 if args.all else 2
+num_row = -(-len(state_indices) // num_col)
+fig, axes = plt.subplots(num_row, num_col, figsize=(10 * num_col, 10 * num_row) if args.all else (5 * num_col, 3 * num_row),
+                         constrained_layout=True, squeeze=False)
 
 data = np.load(os.path.join(base_path, "data/G1_robust.npz")) 
 primal_x = data["nominal_traj"]
@@ -32,27 +37,6 @@ N = primal_x.shape[1] - 1
 rollouts = np.load("data/G1_rollout.npz")
 rollout_states = rollouts["rollout_states"]
 rollout_states_open = rollouts["rollout_states_open"]
-
-# state_indices = [0, 2, 4, 6] # for G1_rollout
-# state_indices = [i for i in range(59)] # for G1_rollout_all
-state_indices = [20, 21, 22, 23]
-
-# state_indices = [0, 1, 8, 9]
-# state_indices = [2, 3, 10, 11]
-# state_indices = [4, 5, 12, 13]
-# state_indices = [6, 7, 14, 15]
-# state_indices = [16, 17, 24, 25]
-# state_indices = [18, 19, 26, 27]
-# state_indices = [20, 21, 28, 29]
-# state_indices = [22, 23, 30, 31]
-# state_indices = [32, 33, 40, 41]
-# state_indices = [34, 35, 42, 43]
-# state_indices = [36, 37, 44, 45]
-# state_indices = [38, 39, 46, 47]
-# state_indices = [48, 49, 56, 57]
-# state_indices = [50, 51, 58, 0]
-# state_indices = [52, 53, 0, 0]
-# state_indices = [54, 55, 0, 0]
 
 state_names = [r'Position $p_x$ [m] ', r'Position $p_y$ [m]', r'Position $p_z$ [m]', 
                r'Quaternion $q_x$', r'Quaternion $q_y$', r'Quaternion $q_z$', r'Quaternion $q_w$',
@@ -131,7 +115,4 @@ for i, state_idx in enumerate(state_indices):
 
 axes[0, 0].legend(loc='best')
 
-os.makedirs("imgs", exist_ok=True)
-fig.savefig("imgs/G1_rollout.png", format="png")
-# fig.savefig("imgs/G1_rollout.pdf", format="pdf", dpi=300)
-# fig.savefig("imgs/G1_rollout_all.pdf", format="pdf", dpi=300)
+save(fig, "imgs/G1_rollout_all.png" if args.all else "imgs/G1_rollout.png", args.pdf)

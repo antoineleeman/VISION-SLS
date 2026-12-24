@@ -24,13 +24,10 @@ class Turtlebot(Model):
         x_min = np.array([-5, -5, -2*np.pi, -0.2, -1.])
         u_max = np.array([0.1, 0.2]) # linear accel, angular accel
         u_min = np.array([-0.1, -0.2])
-        x_max_f = np.array([0.5, 0.5, 2*np.pi, 0.5]) # x, y, theta, v
-        x_min_f = np.array([-0.5, -0.5, -2*np.pi, -0.5])
 
         self.g = np.concatenate((x_max, u_max, -x_min, -u_min))
         self.ni = 2*(self.nx+self.nu)
         self.Gf = ca.vertcat(np.eye(self.nx), -np.eye(self.nx))
-        # self.gf = np.concatenate((x_max_f, -x_min_f))
         self.gf = np.concatenate((x_max, -x_min))
         self.ni_f = 2*self.nx
         
@@ -38,6 +35,11 @@ class Turtlebot(Model):
         self.E = np.diag([0.01, 0.01, 0.01, 1e-4, 1e-4])
         
         self.nw = self.nx
+
+    def limit_final_state(self, position: float = 0.5, speed: float = 0.5) -> None:
+        """Ask the plan to end near the origin and slowly; by default the last state has the same limits as the others."""
+        limits = np.array([position, position, 2 * np.pi, speed, 1.])  # any heading and yaw rate
+        self.gf = np.concatenate((limits, limits))
 
     def ode(self, X: Vector, u: Vector, w: Vector) -> Vector:
         x, y, theta, v_lin, v_ang = ca.vertsplit(X)
@@ -70,8 +72,6 @@ class Turtlebot(Model):
 
         # Plot the nominal trajectory
         ax.plot(X[0, :], X[1, :], 'g-', linewidth=2.5, label='')
-
-        # plt.legend()
         
         return ax
     
