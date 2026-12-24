@@ -41,6 +41,29 @@ Success and constraint-violation rates over the 15 starts of Table I:
 
 The rows of the 4D car and the quadrotor have not been rerun yet with the camera. With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 5 for NR: its averages would leave out the others.
 
+**4D car: check the rendering first.** The car's perception network needs images like those it was trained on, above all when the car is under the roof, which is 97% opaque. Not every computer renders them the same way. `check_rendering.py` compares the measurement errors on images rendered here with those on the stored features of the original images, in about a minute. On an Apple M1:
+
+| Median error, share within the planner's noise bound | Original images | Rendered on the M1 |
+| --- | --- | --- |
+| Car under the roof | 0.020, 100% | 0.372, 3% |
+| Car in the open | 0.021, 97% | 0.045, 78% |
+
+Rollouts through the camera on such a computer do not test the method: on the M1, those of the revised solver succeed in 55% (violation rate 45%) over the 11 starts with a plan. `replay_errors.py` runs the same plans and controller without rendering. The measurement error of a state is then that of the trained network on the original image of the nearest of 5000 calibration states:
+
+```
+cd expe/parking_lot
+python check_rendering.py
+python replay_errors.py --config ../configs/paper/parking-lot.yaml --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --jobs 2 --output ../../results/replay
+```
+
+| Ours, 50 rollouts per start | Success | Violation |
+| --- | --- | --- |
+| Published, through the camera | 98.53% | 1.6% |
+| Replayed errors, paper settings, 15 starts | 100% | 0% |
+| Replayed errors, revised solver, 11 starts with a plan | 100% | 0% |
+
+The replay does not replace the camera: some plans turn further than the calibration headings (±135°) or pass just outside the calibrated positions, where the nearest error may be too small.
+
 ## Figures and tables
 
 Each experiment has a folder in `expe`; run its scripts from there. A planner script (`main_*.py`) solves the planning problem and saves the plan in `data/`; a rollout script (`run_*.py`) simulates the closed loop from that plan and saves the rollouts next to it. Every script takes the variant: `ours` (default), `CE` (certainty equivalent) or `nonrobust` (NR in the paper), then the number of rollouts, `--index` for another start state and `--seed` for other disturbances. The parking lot and quadrotor rollouts render each camera image in PyBullet and pass it through DINOv2, which opens a window.
