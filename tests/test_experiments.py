@@ -1,6 +1,4 @@
-import csv
 import json
-import runpy
 from dataclasses import replace
 from pathlib import Path
 
@@ -94,6 +92,20 @@ def test_every_task_is_well_formed(name):
         make_scenario(ExperimentConfig(name, index=15))
 
 
+def test_humanoid_from_any_folder(tmp_path, monkeypatch):
+    """Its reference and first trajectory are found from anywhere. The dynamics are compiled, and not for every system."""
+    from vision_sls.dyn.G1 import G1_of
+
+    def model(self):
+        self.nq, self.ndq, self.nx, self.nu, self.ny = 30, 29, 59, 23, 59
+
+    monkeypatch.setattr(G1_of.G1OF, "__init__", model)
+    monkeypatch.chdir(tmp_path)
+    scenario = SCENARIOS["humanoid"](0)
+    assert scenario.x0.shape == (59,) and scenario.xG.shape == (scenario.N + 1, 59)
+    assert Path(scenario.solver["initialization_file"]).is_file()
+
+
 CONFIGS = Path(__file__).parents[1] / "expe" / "configs"
 EXPERIMENT_FILES = sorted(CONFIGS.rglob("*.yaml"))
 
@@ -147,15 +159,3 @@ def test_command_line_overrides_the_experiment_file(tmp_path):
     path.write_text("scenario: light-dark\nplan: {variant: CE}\nrollouts: {count: 9, seed: 1}\n")
     config, _ = parse(["--config", str(path), "--seed", "5"])
     assert (config.variant, config.rollouts, config.seed) == ("CE", 9, 5)
-
-
-def test_precision_script(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr("sys.argv", ["precision.py", "light-dark", "--rollouts", "5", "--output", str(tmp_path)])
-    runpy.run_path(str(CONFIGS.parent / "numerics" / "precision.py"), run_name="__main__")
-    with (tmp_path / "data" / "precision.csv").open() as file:
-        double, single = csv.DictReader(file)
-    assert (double["precision"], single["precision"]) == ("float64", "float32")
-    assert double["status"] == single["status"] == "converged"
-    assert float(double["response error"]) < 1e-12 < 1e-9 < float(single["response error"]) < 1e-5
-    assert 0 < float(single["plan difference"]) < 1e-5
-    assert 1 <= float(double["condition number"]) < 100

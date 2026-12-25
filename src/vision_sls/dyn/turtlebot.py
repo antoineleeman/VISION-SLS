@@ -1,8 +1,11 @@
 from typing import Any
-import numpy as np
-from vision_sls.dyn.model import Model, Vector
+
 import casadi as ca
 import matplotlib.pyplot as plt
+import numpy as np
+
+from vision_sls.dyn.model import Model, Vector
+
 
 class Turtlebot(Model):
     """TurtleBot 4, integrated with Euler steps.

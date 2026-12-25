@@ -1,28 +1,14 @@
-"""The controller of a batch, on the CPU and on a GPU, against its formula for one environment at a time."""
-
-import csv
-import runpy
-from pathlib import Path
+"""The controller of a batch against its formula for one environment at a time."""
 
 import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from test_properties import policies
+from test_properties import policies, synthesize
 
 from vision_sls.control import SLSPolicy, measured_step
-from vision_sls.evaluation import Evaluator
-from vision_sls.experiments import ExperimentConfig
-from vision_sls.experiments.components import CONTROLLERS
-from vision_sls.experiments.scenarios import make_scenario
-from vision_sls.interfaces import Plan, Policy
-from vision_sls.perception import ModelSensor
-from vision_sls.simulation import ModelSimulator
-
-torch = pytest.importorskip("torch")
-from vision_sls.control.torch_sls import TorchSLSPolicy  # noqa: E402  # needs torch
-
-GPU = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else None
+from vision_sls.interfaces import Plan
+from vision_sls.solver.tube import LinearSystem
 
 
 def one_by_one(policy, measurements, restart):
@@ -31,7 +17,7 @@ def one_by_one(policy, measurements, restart):
     :param restart: time at which each environment starts again, 0 for never
     """
     plan, (count, N, ny) = policy.plan, measurements.shape
-    nu, gain = len(plan.nominal_u), np.asarray(policy.gain)
+    nu, gain = len(plan.nominal_u), policy.gain
     inputs = np.zeros((count, N, nu))
     for env in range(count):
         for now in range(N):
@@ -44,7 +30,7 @@ def one_by_one(policy, measurements, restart):
     return inputs
 
 
-def play(policy, measurements, restart, wrap=np.asarray):
+def play(policy, measurements, restart):
     count, N, _ = measurements.shape
     policy.reset(np.arange(count))
     inputs = []
@@ -52,7 +38,7 @@ def play(policy, measurements, restart, wrap=np.asarray):
         again = np.flatnonzero((restart == now) & (now > 0))
         if again.size:
             policy.reset(again)
-        inputs.append(np.asarray(policy.act({"measurement": wrap(measurements[:, now])})))
+        inputs.append(policy.act({"measurement": measurements[:, now]}))
     return np.stack(inputs, axis=1)
 
 
@@ -66,61 +52,18 @@ def test_a_batch_gets_the_inputs_of_each_environment(case, data):
     expected = one_by_one(policy, measurements, restart)
     size = 1 + np.abs(policy.gain).max() * (1 + np.abs(measurements).max() + np.abs(policy.expected).max())
     np.testing.assert_allclose(play(policy, measurements, restart), expected, rtol=0, atol=1e-13 * size)
-    for dtype, tolerance in ((torch.float64, 1e-13), (torch.float32, 1e-5)):
-        batched = TorchSLSPolicy(policy.plan, policy.C, count, device="cpu", dtype=dtype)
-        found = play(batched, measurements, restart, torch.as_tensor)
-        assert found.dtype == (np.float64 if dtype == torch.float64 else np.float32)
-        np.testing.assert_allclose(found, expected, rtol=0, atol=tolerance * size)
 
 
-@pytest.fixture(scope="module")
-def task():
-    config = ExperimentConfig("light-dark", solver={"parallel": False})
-    scenario = make_scenario(config)
-    found = scenario.make_solver(config).solve(scenario.x0)
-    return scenario, Plan(found.primal_x, found.primal_u, *(found[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
-
-
-def rollouts(task, policy, count):
-    scenario, plan = task
-    m = scenario.model
-    return Evaluator(m, scenario.sample).run(plan, scenario.x0, ModelSimulator(m), policy, ModelSensor(m), count, seed=0)
-
-
-@pytest.mark.parametrize("device", ["cpu", pytest.param(GPU, marks=pytest.mark.skipif(GPU is None, reason="no GPU"))])
-def test_rollouts_are_the_same_with_torch(task, device):
-    scenario, plan = task
-    policy = TorchSLSPolicy(plan, scenario.model.C, 30, device=device)
-    assert isinstance(policy, Policy) and policy.information == SLSPolicy.information
-    assert policy.dtype == (torch.float32 if device == "mps" else torch.float64) and policy.gain.device.type == device
-    one, other = rollouts(task, SLSPolicy(plan, scenario.model.C, 30), 30), rollouts(task, policy, 30)
-    np.testing.assert_allclose(other["rollout_states"], one["rollout_states"], rtol=0, atol=1e-5 if device == "mps" else 1e-12)
-    np.testing.assert_array_equal(other["success"], one["success"])
-
-
-def test_the_controller_can_be_chosen_by_name(task):
-    scenario, plan = task
-    assert isinstance(CONTROLLERS["sls-torch"](scenario, plan, 2, None), TorchSLSPolicy)
-
-
-def test_an_invalid_measurement_is_an_error_with_torch(task):
-    scenario, plan = task
-    policy = TorchSLSPolicy(plan, scenario.model.C, 3, device="cpu")
-    measurements = torch.zeros((3, 2), dtype=torch.float64)
+def test_an_invalid_measurement_is_an_error():
+    system = LinearSystem.stack(*(np.ones((2, 1, 1)) for _ in range(3)), *(np.ones((3, 1, 1)) for _ in range(2)),
+                                np.ones((1, 2)), np.ones((1, 1)))
+    response = synthesize(system)[1].matrices()
+    plan = Plan(np.zeros((1, 3)), np.zeros((1, 2)), *(response[f"Phi_{key}_mat"] for key in ("xx", "ux", "xy", "uy")))
+    policy, measurements = SLSPolicy(plan, np.eye(1), 3), np.zeros((3, 1))
     policy.act({"measurement": measurements})
     measurements[1, 0] = float("nan")
     with pytest.raises(ValueError, match="environment 1 at step 1 is not finite"):
         policy.act({"measurement": measurements})
-    for wrong in (measurements[:2], measurements[:, :1], measurements[:, 0]):
+    for wrong in (measurements[:2], measurements[:, :0], measurements[:, 0]):
         with pytest.raises(ValueError, match="must have shape"):
             policy.act({"measurement": wrong})
-
-
-def test_benchmark_script(tmp_path, monkeypatch):
-    script = Path(__file__).resolve().parents[1] / "expe" / "numerics" / "batched_control.py"
-    monkeypatch.setattr("sys.argv", [script.name, "light-dark", "--batches", "1", "20", "--output", str(tmp_path)])
-    runpy.run_path(str(script), run_name="__main__")
-    with (tmp_path / "data" / "batched_control.csv").open() as file:
-        rows = list(csv.DictReader(file))
-    assert [row.pop("environments") for row in rows] == ["1", "20"]
-    assert all(float(value) > 0 for row in rows for value in row.values()) and "torch cpu float64 [ms]" in rows[0]

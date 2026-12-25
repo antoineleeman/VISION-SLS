@@ -1,8 +1,7 @@
-from vision_sls.dyn.model import Model, Vector
-from vision_sls.dyn.G1.G1 import G1
-import casadi as ca
 import numpy as np
-import matplotlib.pyplot as plt
+
+from vision_sls.dyn.G1.G1 import G1
+from vision_sls.dyn.model import Vector
 
 
 class G1OF(G1):

@@ -1,10 +1,14 @@
-from vision_sls.util.plot_3d import *
 import os
+
+import matplotlib.gridspec as gridspec
+import matplotlib.patches as patch
 import numpy as np
 from matplotlib import pyplot as plt
-import matplotlib.gridspec as gridspec
-from PIL import Image, ImageDraw
+from PIL import Image
+
+from vision_sls.experiments.scenarios import SCENARIOS
 from vision_sls.util.figures import parser_for, save
+from vision_sls.util.plot_3d import plot_3d_obstacles, plot_3d_rollout
 
 args = parser_for("Fig. 5: the quadrotor and its baselines").parse_args()
 
@@ -19,9 +23,7 @@ plt.rcParams.update({
 })
 
 
-name = "Quad10d_OF_Perception"
-obstacles = [(np.array([1., 1.]), 0.2), (np.array([-1.5, 4.]), 0.2), (np.array([0.5, 3.]), 0.2),
-                 (np.array([-0.5, 1.]), 0.2), (np.array([-1., 2.5]), 0.2)]
+obstacles = SCENARIOS["quadrotor"](0).obstacles
 base_path = os.path.dirname(__file__)
 
 scp_solution = np.load(os.path.join(base_path, "data/quad10d_perception_0.npz"))
@@ -47,9 +49,9 @@ avg_inference_time = rollout_data["avg_inference_time"]
 rollout_data_unrobust = np.load(os.path.join(base_path, "data/rollout_nonrobust_0.npz"))
 rollout_states_unrobust = rollout_data_unrobust["rollout_states"]
 
-print("feedback error: {:.3f}, {:.3f}".format(feedback_error, feedback_error_terminal))
-print("openloop error: {:.3f}, {:.3f}".format(openloop_error, openloop_error_terminal))
-print("average inference time: {:.3f}".format(avg_inference_time))
+print(f"feedback error: {feedback_error:.3f}, {feedback_error_terminal:.3f}")
+print(f"openloop error: {openloop_error:.3f}, {openloop_error_terminal:.3f}")
+print(f"average inference time: {avg_inference_time:.3f}")
 
 # positions
 px, py, pz = X_fast[0, :], X_fast[1, :], X_fast[2, :]
@@ -118,7 +120,6 @@ save(fig, "imgs/quad_perception.png", args.pdf, dpi=300, bbox_inches='tight')
 
 # ------------------------------------------
 fig, ax = plt.subplots(1, 1, figsize=(10,6))
-import matplotlib.patches as patch
 
 for obstacle in obstacles:
     p = patch.Circle(obstacle[0], obstacle[1], fill=False, 

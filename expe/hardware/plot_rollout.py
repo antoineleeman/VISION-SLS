@@ -1,13 +1,11 @@
-from vision_sls.dyn.turtlebot_of import Turtlebot_OF
-import numpy as np
-from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
-from datetime import datetime
 import os
-import time
-from matplotlib import pyplot as plt
-from vision_sls.util.footnote import add_footnote_time
+
 import matplotlib.gridspec as gridspec
-from PIL import Image, ImageDraw
+import numpy as np
+from matplotlib import pyplot as plt
+from PIL import Image
+
+from vision_sls.experiments.scenarios import SCENARIOS
 from vision_sls.util.figures import parser_for, save
 
 if __name__ == '__main__':
@@ -15,20 +13,9 @@ if __name__ == '__main__':
     parser.add_argument("--number-runs", action="store_true", help="a name for each run in the legend")
     parser.add_argument("--title")
     args = parser.parse_args()
-    m = Turtlebot_OF()
+    scenario = SCENARIOS["turtlebot"](0)
+    m, obstacles = scenario.model, scenario.obstacles
 
-    N = 60 # horizon length
-
-    m.dt = 0.2
-
-    robot_radii = 0.2 
-    obstacles = [(np.array([0.745, 0.656]), 0.432+robot_radii), 
-                 (np.array([2.66, 0.72]), 0.254+robot_radii)
-                 ]
-    
-    x0 = np.array([0., 0., 0., 0., 0.]) 
-    xG = np.array([3., 1.5, 0., 0., 0.]) 
-    
     scp_solution = np.load("data/turtlebot_CE_0.npz")
 
     # Create a figure for plotting

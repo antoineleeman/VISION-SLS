@@ -23,7 +23,7 @@ EXPE = Path(__file__).parents[1] / "expe"
 @pytest.fixture
 def dino(monkeypatch):
     """The perception module, with a backbone whose class token is the mean of each colour of the preprocessed image."""
-    for package in ("torchvision", "params_proto", "dotmap"):
+    for package in ("torchvision", "dotmap"):
         pytest.importorskip(package)
     import torch
 
@@ -79,6 +79,8 @@ def test_the_version_of_dinov2_is_fixed(dino, monkeypatch, size):
     eval_dino.load_dino_v2_model(size)
     (repository, name), = asked
     assert name == f"dinov2_{size}" and re.fullmatch(r"facebookresearch/dinov2:[0-9a-f]{40}", repository)
+    with pytest.raises(ValueError, match="vitg14"):
+        eval_dino.load_dino_v2_model("vits14")
 
 
 def test_closed_loop_through_images(dino):

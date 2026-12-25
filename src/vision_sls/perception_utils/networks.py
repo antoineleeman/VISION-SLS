@@ -1,7 +1,8 @@
+import numpy as np
 import torch
 from torch import nn
-from vision_sls.perception_utils.utils import *
 
+from vision_sls.perception_utils.utils import evaluate_monomials, monomial_exponents
 
 torch.set_default_dtype(torch.float32)
 # torch.manual_seed(0)
@@ -61,7 +62,7 @@ def mlp(sizes, activation="GELU", last=None, first=None):
         return nn.GELU(**GELU) if name == "GELU" else getattr(nn, name)()
 
     layers = []
-    for i, (before, after) in enumerate(zip(sizes[:-1], sizes[1:])):
+    for i, (before, after) in enumerate(zip(sizes[:-1], sizes[1:], strict=False)):
         name = last if i == len(sizes) - 2 else first if first is not None and i == 0 else activation
         layers += [nn.Linear(before, after)] + ([make(name)] if name is not None else [])
     return nn.Sequential(*layers)
@@ -126,18 +127,17 @@ def two_image_networks(params, latent):
 
 class PolynomialNetwork(nn.Module):
     def __init__(self, input_dim, output_dim, degree, lim=1000., monomials=None, sc=False):
-        super(PolynomialNetwork, self).__init__()
-        z_str, z_out = gen_z_mon(input_dim, degree)
-        self.z_str = z_str
+        super().__init__()
+        self.exponents = monomial_exponents(input_dim, degree)
         self.lim = lim
         self.sc = sc
         # Instantiate coefficients of monomials
-        if z_str == '[]':
+        if not self.exponents:
             self.coeffs = nn.Parameter(torch.randn(output_dim, 1))
         else:
-            self.coeffs = nn.Parameter(torch.randn(output_dim, len(z_out)))
+            self.coeffs = nn.Parameter(torch.randn(output_dim, len(self.exponents)))
     def forward(self, x):
-        if len(eval(self.z_str)) == 0:
+        if not self.exponents:
             if self.sc:
                 return (torch.vstack([torch.zeros(2,1).to(self.coeffs.device),
                                       self.coeffs[2:].clamp(min=-10, max=10)]) @ torch.ones((1,
@@ -146,24 +146,22 @@ class PolynomialNetwork(nn.Module):
                 return (self.coeffs.clamp(min=-10,max=10) @ torch.ones((1,
                                   x.shape[0])).to(x.device)).T.clamp(min=-self.lim, max=self.lim)
         else:
-            return (self.coeffs.clamp(min=-10,max=10) @ z_mon_eval(x, self.z_str)).T.clamp(min=-self.lim, max=self.lim)
+            return (self.coeffs.clamp(min=-10,max=10) @ evaluate_monomials(x, self.exponents)).T.clamp(min=-self.lim, max=self.lim)
 
 class PolynomialNetwork_t(nn.Module):
     def __init__(self, input_dim, output_dim, degree, lim=1000., monomials=None, sc=False):
-        super(PolynomialNetwork_t, self).__init__()
-        z_str, z_out = gen_z_mon(input_dim, degree)
-        z_str = '[x[:,0], x[:,1], x[:,2], x[:,0]*x[:,1], x[:,0]*x[:,2], x[:,1]*x[:,2]]'
-        self.z_str = z_str
+        super().__init__()
+        self.exponents = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1)]  # of three variables
         self.lim = lim
         self.sc = sc
         # Instantiate coefficients of monomials
-        if z_str == '[]':
+        if not self.exponents:
             self.coeffs = nn.Parameter(torch.randn(output_dim, 1))
         else:
-            # self.coeffs = nn.Parameter(torch.randn(output_dim, len(z_out)))
+            # self.coeffs = nn.Parameter(torch.randn(output_dim, len(self.exponents)))
             self.coeffs = nn.Parameter(torch.randn(output_dim, 6))
     def forward(self, t, x):
-        if len(eval(self.z_str)) == 0:
+        if not self.exponents:
             if self.sc:
                 return (torch.vstack([torch.zeros(2,1).to(self.coeffs.device),
                                       self.coeffs[2:].clamp(min=-10, max=10)]) @ torch.ones((1,
@@ -175,22 +173,22 @@ class PolynomialNetwork_t(nn.Module):
             if self.sc:
                 return (torch.vstack([torch.tensor([[0., 0., 0., 0., 0., 1.],
                                                     [0., 0., 0., 0., -1., 0.]]).to(self.coeffs.device),
-                                      self.coeffs[2:].clamp(min=-10, max=10)]) @ z_mon_eval(x.reshape(-1,x.shape[-1]),
-                                             self.z_str)).T.clamp(min=-self.lim, max=self.lim).reshape(x.shape)
+                                      self.coeffs[2:].clamp(min=-10, max=10)]) @ evaluate_monomials(x.reshape(-1,x.shape[-1]),
+                                             self.exponents)).T.clamp(min=-self.lim, max=self.lim).reshape(x.shape)
             else:
-                return (self.coeffs.clamp(min=-10,max=10) @ z_mon_eval(x.reshape(-1,x.shape[-1]),
-                                             self.z_str)).T.clamp(min=-self.lim, max=self.lim).reshape(x.shape)
+                return (self.coeffs.clamp(min=-10,max=10) @ evaluate_monomials(x.reshape(-1,x.shape[-1]),
+                                             self.exponents)).T.clamp(min=-self.lim, max=self.lim).reshape(x.shape)
 
 class Flatten(nn.Module):
     def __init__(self):
-        super(Flatten, self).__init__()
+        super().__init__()
 
     def forward(self, x):
         return x.view(x.size(0), -1)
 
 class View(nn.Module):
     def __init__(self, shape):
-        super(View, self).__init__()
+        super().__init__()
         self.shape = shape
 
     def forward(self, x):
@@ -201,7 +199,7 @@ class Reconstruct(nn.Module):
     Encoder, decoder, no dynamics
     """
     def __init__(self, z_dim):
-        super(Reconstruct, self).__init__()
+        super().__init__()
         x_channels = 1
 
         self.encoder = nn.Sequential(
@@ -246,7 +244,7 @@ class ContrastiveModel(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(ContrastiveModel, self).__init__()
+        super().__init__()
         x_channels = 1
 
         # 64x64 architecture
@@ -328,8 +326,7 @@ class SupervisedError(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedError, self).__init__()
-        x_channels = 1
+        super().__init__()
         self.net = nn.Sequential(
             nn.Linear(params.z_dim, params.hidden_dim), nn.Tanh(), nn.Linear(params.hidden_dim, params.hidden_dim),
             nn.Tanh(), nn.Linear(params.hidden_dim, 1) , nn.Sigmoid()
@@ -348,7 +345,7 @@ class SupervisedDinoError(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoError, self).__init__()
+        super().__init__()
         self.net = head(params, params.x_dim_error, [512, 512, 512], 1)
     def forward(self, y):
         return self.net(y)
@@ -364,7 +361,7 @@ class SupervisedDinoErrorObservability(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoErrorObservability, self).__init__()
+        super().__init__()
         self.net = head(params, params.x_dim_error, [512, 512, 512], 1)
     def forward(self, y):
         return self.net(y)
@@ -380,7 +377,7 @@ class SupervisedDino(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDino, self).__init__()
+        super().__init__()
         self.net = head(params, params.z_dim, [512] * 3, params.y_red_dim)
     def forward(self, y):
         return self.net(y)
@@ -396,7 +393,7 @@ class SupervisedDinoObservability(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoObservability, self).__init__()
+        super().__init__()
         self.net = head(params, params.z_dim, [512] * 3, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
@@ -413,7 +410,7 @@ class SupervisedDinoObservabilityLarge(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoObservabilityLarge, self).__init__()
+        super().__init__()
         self.net = head(params, params.z_dim, [1024] * 8, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
@@ -430,7 +427,7 @@ class SupervisedDinoObservabilityLargeUnicycle(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoObservabilityLargeUnicycle, self).__init__()
+        super().__init__()
         self.net = head(params, params.z_dim, [512] * 2, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
@@ -447,7 +444,7 @@ class SupervisedDinoObservabilityBoundQuadrotor(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params=None, multi=False, hidden=(512, 512, 512), activation="Mish"):
-        super(SupervisedDinoObservabilityBoundQuadrotor, self).__init__()
+        super().__init__()
         if params is None:
             self.net = mlp([5, *hidden, 5 if multi else 1], activation)
         else:
@@ -466,7 +463,7 @@ class SupervisedDinoObservabilityBoundRope(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params=None, multi=False, hidden=(1024, 1024, 1024, 1024), activation="Mish"):
-        super(SupervisedDinoObservabilityBoundRope, self).__init__()
+        super().__init__()
         if params is None:
             self.net = mlp([21, *hidden, 21 if multi else 1], activation)
         else:
@@ -485,7 +482,7 @@ class SupervisedDinoObservabilityLargeQuadrotor(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoObservabilityLargeQuadrotor, self).__init__()
+        super().__init__()
         self.net = head(params, params.z_dim, [512] * 4, params.y_red_dim)
         self.C = nn.Parameter(torch.randn(params.y_red_dim, params.x_dim))
     def forward(self, y):
@@ -501,8 +498,7 @@ class SupervisedDinoLinear(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(SupervisedDinoLinear, self).__init__()
-        x_channels = 1
+        super().__init__()
         self.net = nn.Sequential(
             nn.Linear(params.z_dim, params.y_red_dim)#, nn.Tanh()
         )
@@ -519,8 +515,7 @@ class ContrastiveModelKnown(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(ContrastiveModelKnown, self).__init__()
-        x_channels = 1
+        super().__init__()
         # 24x24 architecture
         self.encoder = nn.Sequential(
             Flatten(),
@@ -588,7 +583,7 @@ class ContrastiveModelKnownCT(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(ContrastiveModelKnownCT, self).__init__()
+        super().__init__()
         self.encoder, self.decoder = two_image_networks(params, params.enc_dim)
 
         self.f = PolynomialNetwork_t(params.z_dim, params.z_dim, params.f_degree, lim=params.lim, sc=params.sc)
@@ -647,7 +642,7 @@ class ContrastiveModelNN(nn.Module):
     Encoder, dynamics
     """
     def __init__(self, params):
-        super(ContrastiveModelNN, self).__init__()
+        super().__init__()
         self.encoder, self.decoder = two_image_networks(params, params.z_dim)
 
         self.f = nn.Sequential(nn.Linear(params.z_dim, 128),

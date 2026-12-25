@@ -1,13 +1,13 @@
-from matplotlib import pyplot as plt
-import matplotlib.patches as patch
-from matplotlib.patches import Patch, Circle
-from matplotlib.lines import Line2D
-import numpy as np
 import os
-from PIL import Image, ImageDraw
-from matplotlib.gridspec import GridSpec
 
-from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
+import matplotlib.patches as patch
+import numpy as np
+from matplotlib import pyplot as plt
+from matplotlib.gridspec import GridSpec
+from matplotlib.patches import Circle, Patch
+from PIL import Image
+
+from vision_sls.experiments.scenarios import SCENARIOS
 from vision_sls.util.figures import letter, parser_for, save
 
 parser = parser_for("Fig. 4: the 4D car and its baselines, from the plans and rollouts in data")
@@ -42,12 +42,12 @@ axes = [[fig.add_subplot(gs[0,2]), fig.add_subplot(gs[0,3])],
         [fig.add_subplot(gs[3,2]), fig.add_subplot(gs[3,3])]
         ]   
 
-obstacles = [(np.array([-3.55, 0.7]), 0.4), (np.array([-0.6, 1.15]), 0.35), (np.array([-1.2, -1.2]), 0.4)]
+scenario = SCENARIOS["parking-lot"](0)
+m, N, obstacles = scenario.model, scenario.N, scenario.obstacles
 xmin = -3.5
 xmax = 0.75
 ymin = -2.0
 ymax = 2.0
-m = Unicycle_OF()
 base_path = os.path.dirname(__file__)
 
 scp_solution = np.load(os.path.join(base_path, "data/unicycle_of_perception_0.npz"))
@@ -251,7 +251,6 @@ primal_x = scp_solution["nominal_traj"]
 primal_u = scp_solution["nominal_input"]
 tube = scp_solution["backoff"]
 tube_f = scp_solution["backoff_f"]
-N = 30
 
 for rollout in range(rollout_states.shape[0]):
     states = rollout_states[rollout, ...]

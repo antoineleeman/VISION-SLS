@@ -5,12 +5,13 @@ Linux: gcc -fPIC -shared G1_ddyn.c -o G1_ddyn.so
 macOS: clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 """
 
+import os
 from typing import Any
-import numpy as np
+
 import casadi as ca
 import pinocchio as pin
-import pinocchio.casadi as cpin 
-import time, os
+import pinocchio.casadi as cpin
+
 
 def make_rk4_dynamics(model: Any, data: Any, dt: float) -> ca.Function:
     nq, nv = model.nq, model.nv

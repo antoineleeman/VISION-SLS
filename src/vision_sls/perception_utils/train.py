@@ -1,11 +1,13 @@
-from vision_sls.perception_utils.losses import *
-from vision_sls.perception_utils.networks import *
-from vision_sls.perception_utils.datasets import *
-from vision_sls.perception_utils.utils import *
-from tqdm import tqdm
-from omegaconf import OmegaConf
-
 import os
+
+import numpy as np
+import torch
+import torch.optim as optim
+from omegaconf import OmegaConf
+from tqdm import tqdm
+
+from vision_sls.perception_utils.utils import dcn
+
 base_path = os.path.dirname(__file__)
 
 def start_wandb(net, params):
@@ -96,8 +98,6 @@ def train_network_descend(net, u_net, loss_fn, params):
     )
 
     loss_lst = np.zeros(params.train.epochs)
-
-    best_loss = np.inf
 
     for epoch in tqdm(range(params.train.epochs)):
         loss_curr = []

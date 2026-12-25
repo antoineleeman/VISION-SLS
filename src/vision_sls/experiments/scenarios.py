@@ -44,7 +44,7 @@ class Scenario:
     cbf_planner: dict[str, np.ndarray] | None = None  # of the learned CBF baseline: Q, R, Qf, guess of NominalPlanner
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
-        defaults = {"parallel": True, "verbose": False, "save_it_data": False}
+        defaults = {"verbose": False, "save_it_data": False}
         return SolverConfig(**{**defaults, **self.solver, **VARIANTS[config.variant], **config.solver})
 
     def make_solver(self, config: ExperimentConfig) -> SCP_OF_SLS:
@@ -358,14 +358,17 @@ def g1_camera(assets: Path | None) -> Any:
     return G1Camera()
 
 
+HUMANOID_DATA = Path(__file__).resolve().parents[3] / "expe/humanoid/data"
+
+
 def humanoid(index: int = 0) -> Scenario:
-    """Needs the files of expe/humanoid/data in ./data. Takes hours."""
+    """Reads its reference and its first trajectory in expe/humanoid/data. Takes hours."""
     from vision_sls.dyn.G1.G1_of import G1OF
 
     if index:
         raise IndexError("the humanoid has one task only")
     m = G1OF()
-    start = Path("data/G1_4.npz")
+    start = HUMANOID_DATA / "G1_4.npz"
     initial = np.load(start)["initial_traj"]
     joints, joint_rates = m.nq - 7, m.ndq - 6
     # position, orientation, joints, then velocity, angular velocity, joint rates
@@ -375,7 +378,7 @@ def humanoid(index: int = 0) -> Scenario:
                  + [0.0, 100.0, 50.0, 100.0, 100.0, 100.0] + [0.0] * joint_rates)
     options = {"certainty_equivalent": True, "qp_solver": "osqp", "max_iterations": 20, "initialization_file": str(start)}
     return Scenario(model=m, N=initial.shape[1] - 1, Q=Q, R=1e-5 * np.eye(m.nu), Qf=Qf, regularization=(1e5, 1e5, 1e5),
-                    x0=initial[:, 0], xG=np.load("data/reference_traj_G1_extracted.npz")["traj"], solver=options,
+                    x0=initial[:, 0], xG=np.load(HUMANOID_DATA / "reference_traj_G1_extracted.npz")["traj"], solver=options,
                     needs_convergence=False, plot=False, plan_name="G1", default_names=("G1_robust", "G1_rollout"),
                     position_dims=7, sample=sample_one_state_down, camera=g1_camera, rollouts_start_at_plan=True)
 

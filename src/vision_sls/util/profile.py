@@ -1,5 +1,6 @@
 import pstats
 
+
 def show_func_runtimes(file):
     functions_of_interest = [
         ("SCP_OF_SLS.py", "solve"),

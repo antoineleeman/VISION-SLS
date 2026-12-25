@@ -1,10 +1,9 @@
-import numpy as np
-from pathlib import Path
 import os
-import shutil
-import time
+
+import numpy as np
 from matplotlib import pyplot as plt
-import matplotlib.patches as patches
+
+from vision_sls.experiments.scenarios import SCENARIOS
 from vision_sls.util.figures import parser_for, save
 
 parser = parser_for("States of the quadrotor over time, from the plan and rollouts in data")
@@ -14,12 +13,9 @@ args = parser.parse_args()
 
 base_path = os.path.dirname(__file__)
 
-from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
-m = Quad10d_OF()
-m.dt = 0.15
 
-delay = True
-N = 35 
+scenario = SCENARIOS["quadrotor"](args.index)
+m, N = scenario.model, scenario.N
 data = np.load(f"data/quad10d_perception_{args.index}.npz")
 primal_x = data["nominal_traj"]
 primal_u = data["nominal_input"]

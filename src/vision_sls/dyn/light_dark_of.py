@@ -1,10 +1,12 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
-from vision_sls.dyn.light_dark import LightDark
+
 import casadi as ca
 import numpy as np
-import matplotlib.pyplot as plt
+
+from vision_sls.dyn.light_dark import LightDark
+from vision_sls.dyn.model import Vector
 from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
+
 
 class LightDark_OF(LightDark):
     """LightDark with a measurement [2] of its position [m], whose noise grows as 0.02 (2 - x)^2."""

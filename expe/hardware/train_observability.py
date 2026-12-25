@@ -1,11 +1,12 @@
-from torch.func import jacrev
-from omegaconf import DictConfig, OmegaConf
-from vision_sls.perception_utils.losses import *
-from vision_sls.perception_utils.networks import *
-from vision_sls.perception_utils.datasets import *
-from vision_sls.perception_utils.utils import *
-from vision_sls.perception_utils.train import train_network
 import os
+
+import torch
+from omegaconf import OmegaConf
+from torch.func import jacrev
+
+from vision_sls.perception_utils.datasets import CustomDataset
+from vision_sls.perception_utils.networks import SupervisedDinoObservability
+from vision_sls.perception_utils.train import train_network
 
 base_path = os.path.dirname(__file__)
 def dyn_x(x):

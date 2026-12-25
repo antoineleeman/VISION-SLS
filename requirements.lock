@@ -2,20 +2,12 @@
 #    see docs/code.md
 antlr4-python3-runtime==4.9.3
     # via omegaconf
-argcomplete==3.9.3
-    # via params-proto
-argparse==1.4.0
-    # via params-proto
-asttokens==3.0.2
-    # via stack-data
 casadi==3.7.2
     # via vision-sls (pyproject.toml)
 certifi==2026.11.20
     # via requests
 cffi==2.1.1
-    # via
-    #   clarabel
-    #   pyzmq
+    # via clarabel
 charset-normalizer==3.5.3
     # via requests
 clarabel==0.11.1
@@ -28,7 +20,6 @@ cmake==4.5.1 ; platform_machine == 'x86_64' and sys_platform == 'linux'
     # via triton
 colorama==0.4.6 ; sys_platform == 'win32'
     # via
-    #   ipython
     #   pytest
     #   tqdm
 contourpy==1.3.2
@@ -37,21 +28,12 @@ cvxpy==1.6.6
     # via vision-sls (pyproject.toml)
 cycler==0.12.1
     # via matplotlib
-decorator==5.3.2 ; python_full_version < '3.11'
-    # via ipython
 dotmap==1.3.30
-    # via vision-sls (pyproject.toml)
-drake==1.12.0
     # via vision-sls (pyproject.toml)
 exceptiongroup==1.3.2 ; python_full_version < '3.11'
     # via
     #   hypothesis
-    #   ipython
     #   pytest
-executing==2.3.0
-    # via stack-data
-expandvars==1.1.2
-    # via params-proto
 filelock==4.1.0 ; python_full_version < '3.11'
     # via
     #   torch
@@ -74,14 +56,6 @@ idna==3.22
     # via requests
 iniconfig==2.3.1
     # via pytest
-ipython==8.39.0 ; python_full_version < '3.11'
-    # via meshcat
-ipython==9.19.1 ; python_full_version >= '3.11'
-    # via meshcat
-ipython-pygments-lexers==1.2.0 ; python_full_version >= '3.11'
-    # via ipython
-jedi==0.20.2
-    # via ipython
 jinja2==3.1.6
     # via
     #   osqp
@@ -97,13 +71,7 @@ llvmlite==0.44.0
 markupsafe==3.0.4
     # via jinja2
 matplotlib==3.9.4
-    # via
-    #   vision-sls (pyproject.toml)
-    #   drake
-matplotlib-inline==0.2.2
-    # via ipython
-meshcat==0.3.2
-    # via drake
+    # via vision-sls (pyproject.toml)
 mosek==11.0.24
     # via vision-sls (pyproject.toml)
 mpmath==1.3.0
@@ -127,10 +95,8 @@ numpy==1.24.4
     #   clarabel
     #   contourpy
     #   cvxpy
-    #   drake
     #   gym
     #   matplotlib
-    #   meshcat
     #   mosek
     #   numba
     #   osqp
@@ -172,32 +138,15 @@ packaging==26.4
     #   matplotlib
     #   pytest
     #   wheel
-params-proto==2.13.2
-    # via vision-sls (pyproject.toml)
-parso==0.8.8
-    # via jedi
 pathspec==1.1.1
     # via mypy
-pexpect==4.9.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
-    # via ipython
 pillow==11.0.0
     # via
     #   vision-sls (pyproject.toml)
     #   matplotlib
-    #   meshcat
     #   torchvision
 pluggy==1.7.0
     # via pytest
-prettytable==3.16.0
-    # via vision-sls (pyproject.toml)
-prompt-toolkit==3.0.53
-    # via ipython
-psutil==7.2.2 ; python_full_version >= '3.11' and sys_platform != 'android' and sys_platform != 'cygwin' and sys_platform != 'emscripten'
-    # via ipython
-ptyprocess==0.7.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
-    # via pexpect
-pure-eval==0.2.4
-    # via stack-data
 pybullet==3.2.5 ; sys_platform == 'darwin'
     # via
     #   -c (workspace)
@@ -210,18 +159,8 @@ pycparser==3.11 ; python_full_version < '3.11' and implementation_name != 'PyPy'
     # via cffi
 pycparser==3.12 ; python_full_version >= '3.11' and implementation_name != 'PyPy'
     # via cffi
-pydot==4.0.1
-    # via drake
-pygments==2.21.1
-    # via
-    #   ipython
-    #   ipython-pygments-lexers
-pyngrok==9.1.5
-    # via meshcat
 pyparsing==3.3.4
-    # via
-    #   matplotlib
-    #   pydot
+    # via matplotlib
 pytest==8.3.5
     # via vision-sls (pyproject.toml)
 python-dateutil==3.0.0 ; python_full_version < '3.11'
@@ -231,11 +170,7 @@ python-dateutil==4.0.0 ; python_full_version >= '3.11'
 pyyaml==6.0.3
     # via
     #   vision-sls (pyproject.toml)
-    #   drake
     #   omegaconf
-    #   pyngrok
-pyzmq==27.3.0
-    # via meshcat
 requests==2.34.2
     # via torchvision
 ruff==0.14.0
@@ -265,16 +200,8 @@ six==1.17.0 ; python_full_version < '3.11'
     # via python-dateutil
 sortedcontainers==2.4.0
     # via hypothesis
-stack-data==0.6.3
-    # via ipython
 sympy==1.14.0
-    # via
-    #   vision-sls (pyproject.toml)
-    #   torch
-termcolor==3.3.0 ; python_full_version < '3.11'
-    # via params-proto
-termcolor==3.4.0 ; python_full_version >= '3.11'
-    # via params-proto
+    # via torch
 tomli==2.5.0 ; python_full_version < '3.11'
     # via
     #   mypy
@@ -286,39 +213,21 @@ torch==2.0.1
     #   triton
 torchvision==0.15.2
     # via vision-sls (pyproject.toml)
-tornado==6.5.10 ; python_full_version < '3.11'
-    # via meshcat
-tornado==6.6.2 ; python_full_version >= '3.11'
-    # via meshcat
 tqdm==4.67.1
     # via vision-sls (pyproject.toml)
-traitlets==5.16.1
-    # via
-    #   ipython
-    #   matplotlib-inline
 triton==2.0.0 ; platform_machine == 'x86_64' and sys_platform == 'linux'
     # via torch
 types-pyyaml==6.0.12.20261223
     # via vision-sls (pyproject.toml)
 typing-extensions==4.16.0
     # via
-    #   vision-sls (pyproject.toml)
     #   exceptiongroup
-    #   ipython
     #   mypy
     #   torch
 tzdata==2026.6
     # via python-dateutil
-u-msgpack-python==2.9.0
-    # via meshcat
 urllib3==2.8.1
     # via requests
-waterbear==2.6.8
-    # via params-proto
-wcwidth==0.9.6
-    # via
-    #   prettytable
-    #   prompt-toolkit
 wheel==0.48.0 ; platform_machine == 'x86_64' and sys_platform == 'linux'
     # via
     #   nvidia-cublas-cu11

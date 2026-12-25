@@ -12,23 +12,11 @@
 
 These are different things. A plan that stopped at `max_iterations` can be feasible, and a converged one infeasible: the CE plan of light-dark is, as its tube is larger than the goal. A feasible plan is robust for the linearised system only, so whether the robot reaches the goal is for the rollouts to tell. The runner saves an infeasible plan with a warning, and all these fields in its record.
 
-The solver works in float64. `precision: float32` computes the tube and the tightening, which are our own code, in single precision, and the controller then has it too; the QP and IPOPT always take float64. `expe/numerics/precision.py` compares them in two minutes, here on an M1:
-
-| | Light-dark, float64 | float32 | 4D car, float64 | float32 | Quadrotor, float64 | float32 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Iterations | 23 | 23 | 70 | 70 | 12 | 12 |
-| Solver | 0.7 s | 0.7 s | 10.1 s | 8.9 s | 6.9 s | 6.8 s |
-| One tube | 1.1 ms | 1.1 ms | 3.2 ms | 3.0 ms | 12.9 ms | 10.0 ms |
-| Largest condition number | 6.4 | 6.4 | 1.3 | 1.3 | 15.6 | 15.6 |
-| Error of the system level constraints | 3e-16 | 2e-7 | 3e-15 | 1e-6 | 7e-16 | 4e-7 |
-| Constraint violation of the plan | 1.2e-5 | 1.2e-5 | 1.5e-9 | 7.5e-9 | 6.1e-7 | 6.1e-7 |
-| Success of 100 rollouts | 100% | 100% | 100% | 100% | 100% | 100% |
-
-Single precision is accurate enough, as the matrices that the recursions solve with are small and well conditioned: the plans move by less than 1e-6. It saves half of the memory of the tube, but hardly any time, most of which goes into the QP and the derivatives. So float64 stays the default.
+The solver works in float64. The matrices that the recursions solve with are small and well conditioned: their largest condition number is 6.4 for light-dark, 1.3 for the 4D car and 15.6 for the quadrotor.
 
 `python -m vision_sls.experiments.profiling parking-lot` measures where the time goes, before optimising anything: in the first solve, which also builds the CasADi functions and compiles with Numba; in each part of a later solve; and in one step of the closed loop, against the time step of the robot. For each part it gives the largest speedup that optimising it could bring (Amdahl's law). It takes the arguments of the experiments, so `--simulator model --perception model` leaves out the images. `--details` adds the time of each Python function (cProfile, whose `.prof` file opens with [SnakeViz](https://jiffyclub.github.io/snakeviz/)) and of the PyTorch operations (a timeline for [Perfetto](https://ui.perfetto.dev)). On an Apple GPU, the times of the operations are those of the CPU that starts them. Close other programs first: they change the shares too.
 
-`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
+`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot`, `f1tenth` and `parking-lot-sdp`.
 
 An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, with the solver settings of the [paper and the revised ones](reproduce.md#paper-and-revised-settings), and `ExperimentConfig.to_yaml()` writes any configuration in this form:
 
@@ -52,7 +40,7 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
 | `dyn` | dynamics and measurement models; their docstrings give the order, units and frame of the states | simulators, networks |
-| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images, `hallway` has the LiDAR of the F1/10 car | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
@@ -64,19 +52,11 @@ To add a simulator, perception or controller, write a class that follows its int
 
 A controller follows the `Policy` protocol: `reset(env_ids)` restarts some environments of the batch, `act(observations)` returns the inputs of all of them, `[num_envs, nu]`. It does not inherit from anything, so a PPO, diffusion or imitation policy from another library fits as it is; if it sets `device`, it gets torch tensors on that device. Its `information` declares what it `observes` at each step (`measurement`, `state` or `image`) and what it `knows` beforehand (`plan`, `model`, ...). The evaluator gives it only that, writes it in the run record, and `sweep.csv` has a column for each; a sweep warns when its policies are not given the same. The same interface does not make a comparison fair: a policy that observes the true state is not comparable with one that measures through the camera. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 
-`SLSPolicy` computes all environments of a batch at once, and `TorchSLSPolicy` (`--controller sls-torch`) does the same with PyTorch, on a GPU if there is one. `expe/numerics/batched_control.py` compares them; here is the time of one step of the quadrotor's controller, all environments together, on an M1:
-
-| Environments | 1 | 10 | 100 | 1,000 | 10,000 | 100,000 |
-| --- | --- | --- | --- | --- | --- | --- |
-| NumPy, float64 | 0.01 ms | 0.01 ms | 0.02 ms | 0.12 ms | 1.6 ms | 20 ms |
-| PyTorch, CPU, float64 | 0.04 ms | 0.04 ms | 0.05 ms | 0.13 ms | 1.9 ms | 15 ms |
-| PyTorch, Apple GPU, float32 | 0.85 ms | 0.89 ms | 0.88 ms | 0.92 ms | 1.2 ms | 5.4 ms |
-
-So the GPU only pays off from about 10,000 environments, or if the measurements are already on it. The rollouts of this repository do not need it: without images, the robot and the measurement equation take nearly all of the time, on the CPU, and with images DINOv2 and the rendering do.
+`SLSPolicy` computes all environments of a batch at once: one step of 1,000 quadrotors takes 0.12 ms on an M1.
 
 The simulator and the perception also take all environments at once, one row each. CasADi compiles the equations of the model for that (`Model.batched_step`, `Model.batched_measurement`), so a new model has nothing to add. One step of 500 quadrotors without images takes 18 ms on an M1, against 620 ms one after the other. Images are still rendered one by one, and DINOv2 takes `DinoPerception.batch_size` of them at a time, 1 by default.
 
-`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests every pull request with them, on Linux. Two more workflows run only when started by hand, on the Actions page: the tests on macOS, and with the latest versions of the packages. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
+`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests every pull request with them, on Linux. Two more workflows run only when started by hand, on the Actions page: the tests on macOS, and with the latest versions of the packages on Python 3.11. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
 
 ```
 uv pip compile pyproject.toml --all-extras --universal --python-version 3.10 --custom-compile-command "see docs/code.md" -o requirements.lock --upgrade-package casadi
@@ -86,7 +66,7 @@ Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the o
 
 The rollouts can use other components and another robot than the planner's model:
    - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
-   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
+   - `--controller open-loop` applies the nominal inputs only, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
    - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
    - `--video` renders the first rollout through the scene's camera when the simulator doesn't
    - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark

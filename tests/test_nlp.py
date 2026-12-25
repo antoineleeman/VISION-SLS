@@ -8,6 +8,7 @@ from vision_sls.dyn.light_dark import LightDark
 from vision_sls.dyn.quad_10d import Quad10d
 from vision_sls.dyn.unicycle import Unicycle
 from vision_sls.solver.nlp import NLP
+from vision_sls.solver.nlp_multi_goal import NLP as MultiGoalNLP
 
 # model, horizon, start, goal
 CASES = {
@@ -78,3 +79,33 @@ def test_plan_is_locally_optimal(plan):
 def test_planner_leaves_the_model_time_step_alone(plan):
     m, *_ = plan
     assert m.dt == type(m)().dt
+
+
+def multi_goal_problem():
+    m, N = Unicycle(), 15
+    return m, N, (np.eye(m.nx), np.eye(m.nu), 10 * np.eye(m.nx)), np.array([-1.0, -1.0, 0.0, 0.0])
+
+
+def test_the_same_goal_at_every_step_is_the_single_goal_problem():
+    """Also given as one row. So the two planners have the same cost, dynamics and constraints."""
+    m, N, (Q, R, Qf), x0 = multi_goal_problem()
+    goal = np.array([-0.5, -0.8, 0.0, 0.0])
+    single = NLP(N, Q, R, m, Qf).solve(x0, goal)
+    planner = MultiGoalNLP(N, Q, R, m, Qf)
+    for goals in (np.tile(goal, (N + 1, 1)), goal):
+        multi = planner.solve(x0, goals)
+        assert single["success"] and multi["success"]
+        np.testing.assert_allclose(float(multi["cost"]), float(single["cost"]), rtol=1e-6)
+        np.testing.assert_allclose(multi["primal_x"], single["primal_x"], atol=1e-4)
+
+
+def test_plan_follows_a_goal_per_step():
+    m, N, (Q, R, Qf), x0 = multi_goal_problem()
+    goals = np.linspace(x0, [0.0, -1.0, 0.0, 0.0], N + 1)
+    sol = MultiGoalNLP(N, Q, R, m, Qf).solve(x0, goals)
+    x, u = sol["primal_x"], sol["primal_u"]
+    assert sol["success"] and feasible(m, x, u, tol=1e-6)
+    np.testing.assert_allclose(x, rollout(m, x0, u), atol=1e-6)
+    expected = cost(x - goals.T, u, np.zeros(m.nx), Q, R, Qf)  # of every state and input, the first and last too
+    np.testing.assert_allclose(float(sol["cost"]), expected, rtol=1e-6)
+    assert np.abs(x[0] - goals[:, 0]).max() < np.abs(x0[0])  # it moves with the goals

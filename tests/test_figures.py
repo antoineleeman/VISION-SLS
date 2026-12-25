@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 @pytest.fixture
 def backbone(monkeypatch):
     """Renders without a window, and takes the class tokens from a function of the state in place of DINOv2."""
-    for package in ("torch", "torchvision", "params_proto", "dotmap"):
+    for package in ("torch", "torchvision", "dotmap"):
         pytest.importorskip(package)
     bullet = pytest.importorskip("pybullet")
     import torch

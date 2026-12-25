@@ -1,5 +1,6 @@
 """No large file gets into git by accident: it would stay in the history, and in each clone, even if deleted later."""
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -25,3 +26,10 @@ def test_no_new_large_file():
     files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
     large = {file for file in files if file and (ROOT / file).is_file() and (ROOT / file).stat().st_size > LIMIT}
     assert large <= KNOWN, f"larger than {LIMIT / 1e6:.0f} MB, put them in a release: {sorted(large - KNOWN)}"
+
+
+def test_third_party_files_are_named():
+    """What THIRD_PARTY.md names exists, and so do the licences it links to."""
+    text = (ROOT / "THIRD_PARTY.md").read_text()
+    for path in re.findall(r"`((?:src|expe)/[^`*]+)`", text) + re.findall(r"\]\((licenses[^)]*)\)", text):
+        assert (ROOT / path).exists(), path

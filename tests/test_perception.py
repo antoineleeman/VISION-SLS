@@ -28,8 +28,7 @@ def load(path):
 def test_car_network_stays_within_its_noise_bound(monkeypatch):
     """On 5000 images that the network was not trained on. The bound was fitted to hold for 97% of the images, for the
     largest component of the error."""
-    for package in ("torchvision", "params_proto"):
-        pytest.importorskip(package)
+    pytest.importorskip("torchvision")
     from vision_sls.perception import dino
 
     monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: torch.nn.ModuleDict({"patch_embed": torch.nn.Identity()}))

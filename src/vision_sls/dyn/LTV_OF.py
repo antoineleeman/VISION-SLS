@@ -1,8 +1,9 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
+
+import numpy as np
 
 from vision_sls.dyn.LTV import LTV
-import numpy as np
+from vision_sls.dyn.model import Vector
 
 
 class LTV_OF(LTV):

@@ -1,8 +1,7 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
-import numpy as np
 
 from vision_sls.dyn.LTI import LTI
+from vision_sls.dyn.model import Vector
 
 
 class LTI_OF(LTI):

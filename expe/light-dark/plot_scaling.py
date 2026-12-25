@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from matplotlib import pyplot as plt
 import numpy as np
+from matplotlib import pyplot as plt
 
 from vision_sls.util.figures import parser_for, save
 

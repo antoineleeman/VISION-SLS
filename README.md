@@ -125,4 +125,4 @@ Each run writes its plan, its rollouts and a record of its configuration in `dat
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The robot models and some images come from others, see [THIRD_PARTY.md](THIRD_PARTY.md).

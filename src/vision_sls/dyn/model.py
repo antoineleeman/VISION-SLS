@@ -1,8 +1,8 @@
 from collections.abc import Callable
 from typing import TypeAlias
 
-import numpy as np
 import casadi as ca
+import numpy as np
 
 # A state, an input, a disturbance or a measurement: numbers from the simulator (which may come back as a ca.DM), or
 # CasADi's MX symbols from the solver, which differentiates the result. Not SX: CasADi cannot mix it with MX.
