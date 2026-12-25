@@ -9,10 +9,6 @@ import torch
 from torch import nn
 
 
-def default_device() -> str:
-    return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-
-
 class DistanceNetwork(nn.Module):
     """From images [n, 3, height, width], with colours from 0 to 255, to the distance, scaled to [0, 1] over RANGE.
 

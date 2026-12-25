@@ -40,7 +40,7 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
 | `dyn` | dynamics and measurement models; their docstrings give the order, units and frame of the states | simulators, networks |
-| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images, `hallway` has the LiDAR of the F1/10 car | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
@@ -52,7 +52,15 @@ To add a simulator, perception or controller, write a class that follows its int
 
 A controller follows the `Policy` protocol: `reset(env_ids)` restarts some environments of the batch, `act(observations)` returns the inputs of all of them, `[num_envs, nu]`. It does not inherit from anything, so a PPO, diffusion or imitation policy from another library fits as it is; if it sets `device`, it gets torch tensors on that device. Its `information` declares what it `observes` at each step (`measurement`, `state` or `image`) and what it `knows` beforehand (`plan`, `model`, ...). The evaluator gives it only that, writes it in the run record, and `sweep.csv` has a column for each; a sweep warns when its policies are not given the same. The same interface does not make a comparison fair: a policy that observes the true state is not comparable with one that measures through the camera. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 
-`SLSPolicy` computes all environments of a batch at once: one step of 1,000 quadrotors takes 0.12 ms on an M1.
+`SLSPolicy` computes all environments of a batch at once, and `TorchSLSPolicy` (`--controller sls-torch`) does the same with PyTorch, on a GPU if there is one. `expe/numerics/batched_control.py` compares them; here is the time of one step of the quadrotor's controller, all environments together, on an M1:
+
+| Environments | 1 | 10 | 100 | 1,000 | 10,000 | 100,000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| NumPy, float64 | 0.01 ms | 0.01 ms | 0.02 ms | 0.12 ms | 1.6 ms | 20 ms |
+| PyTorch, CPU, float64 | 0.04 ms | 0.04 ms | 0.05 ms | 0.13 ms | 1.9 ms | 15 ms |
+| PyTorch, Apple GPU, float32 | 0.85 ms | 0.89 ms | 0.88 ms | 0.92 ms | 1.2 ms | 5.4 ms |
+
+So the GPU only pays off from about 10,000 environments, or if the measurements are already on it. The rollouts of this repository do not need it: without images, the robot and the measurement equation take nearly all of the time, on the CPU, and with images DINOv2 and the rendering do.
 
 The simulator and the perception also take all environments at once, one row each. CasADi compiles the equations of the model for that (`Model.batched_step`, `Model.batched_measurement`), so a new model has nothing to add. One step of 500 quadrotors without images takes 18 ms on an M1, against 620 ms one after the other. Images are still rendered one by one, and DINOv2 takes `DinoPerception.batch_size` of them at a time, 1 by default.
 
@@ -66,7 +74,7 @@ Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the o
 
 The rollouts can use other components and another robot than the planner's model:
    - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
-   - `--controller open-loop` applies the nominal inputs only, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
+   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
    - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
    - `--video` renders the first rollout through the scene's camera when the simulator doesn't
    - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark

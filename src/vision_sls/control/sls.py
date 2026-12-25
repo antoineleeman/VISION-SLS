@@ -1,5 +1,8 @@
 """Policies that follow a plan: output feedback from its system responses, or its nominal inputs."""
 
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 from scipy.linalg import solve, solve_triangular
 
@@ -30,7 +33,7 @@ class SLSPolicy:
     """u_t = nominal u_t + K_t (measurements so far - their nominal values), with K = Phi_uy - Phi_ux Phi_xx^-1 Phi_xy.
 
     Every later input depends on each measurement, so a missing or invalid one raises an error instead of an input.
-    All environments at the same time step are computed at once.
+    All environments at the same time step are computed at once. TorchSLSPolicy does the same on a GPU.
     """
 
     information = Information(observes=frozenset({"measurement"}), knows=frozenset({"plan", "model"}))
@@ -51,9 +54,21 @@ class SLSPolicy:
 
     def act(self, observations: Observations) -> np.ndarray:
         measurements = np.asarray(observations["measurement"], dtype=float)
-        self.check(measurements)
-        nu, ny = self.nominal.shape[1], measurements.shape[1]
-        inputs = np.zeros((len(self.t), nu))
+        self.check(measurements, np.isfinite)
+        return self.feedback(measurements, np.zeros((len(self.t), self.nominal.shape[1])))
+
+    def check(self, measurements: Any, isfinite: Callable[[Any], Any]) -> None:
+        shape = (len(self.t), self.C.shape[0])
+        if tuple(measurements.shape) != shape:
+            raise ValueError(f"the measurements must have shape {shape}, got {tuple(measurements.shape)}")
+        finite = isfinite(measurements).all(1)
+        if not finite.all():
+            env = finite.tolist().index(False)
+            raise ValueError(f"the measurement of environment {env} at step {self.t[env]} is not finite: {measurements[env]}")
+
+    def feedback(self, measurements: Any, inputs: Any) -> Any:
+        """Fill in the inputs, [num_envs, nu]. The same code for numpy arrays and torch tensors."""
+        nu, ny = inputs.shape[1], measurements.shape[1]
         steps = np.unique(self.t)  # one, unless some environments were reset
         for t in steps:
             envs = slice(None) if len(steps) == 1 else np.flatnonzero(self.t == t)
@@ -62,15 +77,6 @@ class SLSPolicy:
             inputs[envs] = self.nominal[t] + self.innovation[envs, : (t + 1) * ny] @ gain.T
         self.t += 1
         return inputs
-
-    def check(self, measurements: np.ndarray) -> None:
-        shape = (len(self.t), self.C.shape[0])
-        if measurements.shape != shape:
-            raise ValueError(f"the measurements must have shape {shape}, got {measurements.shape}")
-        finite = np.isfinite(measurements).all(axis=1)
-        if not finite.all():
-            env = int(np.argmin(finite))
-            raise ValueError(f"the measurement of environment {env} at step {self.t[env]} is not finite: {measurements[env]}")
 
 
 class OpenLoopPolicy:
