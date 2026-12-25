@@ -8,4 +8,4 @@ import sys
 from vision_sls.experiments import main
 
 if __name__ == "__main__":
-    sys.exit(main(scenario="parking-lot-sdp"))
+    sys.exit(main(scenario="parking-lot-sdp", experiment_file="parking-lot-sdp.yaml"))

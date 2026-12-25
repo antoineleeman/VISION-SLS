@@ -2,6 +2,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import casadi as ca
 import numpy as np
 import pytest
 
@@ -9,7 +10,7 @@ from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 from vision_sls.experiments import ExperimentConfig
 from vision_sls.experiments import components as registry
 from vision_sls.experiments.scenarios import make_scenario
-from vision_sls.perception.bounds import UnicycleNoiseBound
+from vision_sls.perception.bounds import QuadrotorNoiseBound, UnicycleNoiseBound
 from vision_sls.perception.fit_bound import PolynomialBound, fit_bound, monomials
 
 ROOT = Path(__file__).parents[1]
@@ -39,6 +40,36 @@ def test_bound_covers_the_share_asked_for(samples, solver, count):
     if solver == "lp":
         assert bound.coverage(x[count + 1:], errors[count + 1:]) > 0.9
         assert bound(np.array([[3.0, 0.0]])) > 2 * bound(np.array([[0.0, 0.0]])), "follows the size of the errors"
+
+
+def test_floor_and_higher_degree(samples):
+    x, errors = samples
+    bound = fit_bound(x, errors, degree=2, coverage=0.95, floor=0.02)
+    assert bound.theta_bias == 0.02 and bound(x).min() >= 0.02 and bound.coverage(x, errors) >= 0.95
+    raised = bound.raised(4)
+    assert raised.theta_poly.shape == (15,) and np.count_nonzero(raised.theta_poly) <= 6
+    np.testing.assert_allclose(raised(x), bound(x))
+    with pytest.raises(ValueError, match="degree"):
+        bound.raised(1)
+
+
+def test_quadrotor_reads_a_bound_fitted_on_another_computer(tmp_path):
+    """Of a lower degree and with a floor per measurement, through the class of the planner: numpy and CasADi agree."""
+    rng = np.random.default_rng(0)
+    states = rng.uniform(-1, 1, (40, 10))
+    bounds = [PolynomialBound(rng.uniform(-0.05, 0.05, 21), floor, 2, 5).raised(4) for floor in (0.0, 0.01, 0.02, 0.03, 0.04)]
+    np.savez(tmp_path / "bound.npz", theta_poly=np.stack([bound.theta_poly for bound in bounds], axis=1),
+             theta_bias=np.array([bound.theta_bias for bound in bounds]))
+    stored = QuadrotorNoiseBound(tmp_path / "bound.npz")
+    expected = np.stack([bound(states[:, [0, 1, 2, 6, 7]]) for bound in bounds], axis=1)
+    assert (expected == [0.0, 0.01, 0.02, 0.03, 0.04]).any(axis=0).all(), "the floors are reached"
+    np.testing.assert_allclose(np.asarray(stored(states.T)).T, expected, atol=1e-12)
+    np.testing.assert_allclose(stored(states[0]), expected[0], atol=1e-12)
+    x = ca.MX.sym("x", 10)
+    np.testing.assert_allclose(np.ravel(ca.Function("e", [x], [stored(x, 2.0)])(states[0])), 2 * expected[0], atol=1e-12)
+    assert np.ndim(QuadrotorNoiseBound().theta_bias) == 0 and QuadrotorNoiseBound().theta_bias == 0
+    with pytest.raises(ValueError, match="126 coefficients"):
+        QuadrotorNoiseBound(ROOT / "src/vision_sls/perception/data/unicycle_observability_bound_ppoly_097_300000_val_3_0.97_0.04.npz")
 
 
 def test_unknown_solver(samples):

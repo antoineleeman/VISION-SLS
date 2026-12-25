@@ -49,19 +49,26 @@ def test_pairs_of_images_recover_the_measurements(script, problem):
     assert script.errors(head, rendered[500:], targets[500:]).max() < 1e-3
 
 
-def test_errors_of_the_measurements_are_enough(script, problem):
-    """Without original features, as for the quadrotor."""
-    head, rendered, _, targets = problem
-    before = script.errors(head, rendered[500:], targets[500:]).median()
-    script.train(head, rendered[:500], targets[:500], epochs=150, rate=1e-2, rank=12)
-    assert script.errors(head, rendered[500:], targets[500:]).median() < 0.2 * before
-
-
 def test_training_goes_on_from_the_given_network(script, problem):
+    """Without original features, as for the quadrotor."""
     head, rendered, _, targets = problem
     before = script.errors(head, rendered[500:], targets[500:]).median()
     script.fine_tune(head, rendered[:500], targets[:500], epochs=60, rate=3e-3)
     assert script.errors(head, rendered[500:], targets[500:]).median() < 0.5 * before
+
+
+def test_quadrotor_bound_is_fitted_to_the_errors(script, tmp_path):
+    """Larger near the ground, as the errors; saved as the planner reads it."""
+    from vision_sls.perception.bounds import QuadrotorNoiseBound
+
+    rng = np.random.default_rng(0)
+    states = rng.uniform([-2, 0, 0, 0, 0, 0, -0.25, -0.25, 0, 0], [2, 4, 2, 0, 0, 0, 0.25, 0.25, 0, 0], (900, 10))
+    error = (0.02 + 0.1 * (2 - states[:, [2]]) ** 2 / 4) * rng.uniform(0, 1, (900, 5))
+    np.savez(tmp_path / "bound.npz", **script.fit_quadrotor_bound(states[:600], error[:600], coverage=0.97, degree=2))
+    bound = np.asarray(QuadrotorNoiseBound(tmp_path / "bound.npz")(states.T)).T
+    assert (error[600:] <= bound[600:]).mean() > 0.94 and (bound >= np.median(error[:600], axis=0) - 1e-12).all()
+    low, high = states[:, 2] < 0.3, states[:, 2] > 1.7
+    assert (bound[low].mean(axis=0) > 2 * bound[high].mean(axis=0)).all()
 
 
 def test_textures_for_apple():

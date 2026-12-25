@@ -8,6 +8,7 @@ import pytest
 from vision_sls.experiments import ExperimentConfig, main, save_rollouts
 from vision_sls.experiments import components as components
 from vision_sls.experiments.config import VARIANTS
+from vision_sls.experiments.record import describe_task, file_hash, settings_of
 from vision_sls.experiments.runner import parse
 from vision_sls.experiments.scenarios import SCENARIOS, make_scenario
 
@@ -23,7 +24,7 @@ def run(tmp_path_factory):
 def test_record_describes_the_run(run):
     record = json.loads((run / "data/light-dark.json").read_text())
     assert record["config"] == {"scenario": "light-dark", "variant": "ours", "index": 0, "seed": 7, "rollouts": 20,
-                                "solver": {"tolerance": 0.002}, "controller": "sls", "simulator": None,
+                                "solver": {"tolerance": 0.002}, "noise_bound": None, "controller": "sls", "simulator": None,
                                 "perception": None, "disturbance": None, "true_model": {}}
     assert record["status"] == "converged" and record["feasible"] and record["tube_converged"]
     assert record["dynamics_error"] < 1e-7 and record["max_constraint_violation"] < 1e-3
@@ -113,6 +114,8 @@ EXPERIMENT_FILES = sorted(CONFIGS.rglob("*.yaml"))
 @pytest.mark.parametrize("path", EXPERIMENT_FILES, ids=[str(path.relative_to(CONFIGS)) for path in EXPERIMENT_FILES])
 def test_experiment_files_name_existing_components(path):
     config = ExperimentConfig.load(path)
+    if config.scenario == "humanoid":
+        pytest.skip("needs its compiled dynamics")
     components.resolve(make_scenario(config), config)
 
 
@@ -159,3 +162,21 @@ def test_command_line_overrides_the_experiment_file(tmp_path):
     path.write_text("scenario: light-dark\nplan: {variant: CE}\nrollouts: {count: 9, seed: 1}\n")
     config, _ = parse(["--config", str(path), "--seed", "5"])
     assert (config.variant, config.rollouts, config.seed) == ("CE", 9, 5)
+
+
+def test_noise_bound_of_another_computer_is_part_of_the_plan(tmp_path):
+    """The planner's model takes the bound of a file; plans with it have their own names, and the record tells which file."""
+    from vision_sls.perception.bounds import QuadrotorNoiseBound
+
+    default, path = ExperimentConfig("quadrotor"), tmp_path / "local.npz"
+    np.savez(path, theta_poly=2 * QuadrotorNoiseBound().theta_poly)
+    config, _ = parse(["quadrotor", "--noise-bound", str(path)])
+    assert config == replace(default, noise_bound=str(path)) == ExperimentConfig.from_mapping({"scenario": "quadrotor", "plan": {"noise_bound": str(path)}})
+    assert settings_of(config)["solver"] == settings_of(default)["solver"] and settings_of(config) != settings_of(default)
+    scenario, paper = make_scenario(config), make_scenario(default)
+    np.testing.assert_allclose(scenario.model.get_disturbance(scenario.x0), 2 * paper.model.get_disturbance(paper.x0))
+    assert scenario.file_names(config) == ("quad10d_perception_0_local", "rollout_0_local")
+    assert describe_task(scenario, config)["noise_bound_sha256"] == file_hash(path)
+    assert "noise_bound_sha256" not in describe_task(paper, default)
+    with pytest.raises(ValueError, match="takes no other noise bound"):
+        make_scenario(ExperimentConfig("light-dark", noise_bound=str(path)))

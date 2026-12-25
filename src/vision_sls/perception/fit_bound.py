@@ -16,11 +16,15 @@ import numpy as np
 SOLVERS = {"mosek": ("MOSEK", "MIO_MAX_TIME"), "gurobi": ("GUROBI", "TimeLimit"), "scipy": ("SCIPY", "time_limit")}
 
 
-def monomials(x: np.ndarray, degree: int) -> np.ndarray:
-    """All monomials of the columns of x [n, nx] up to a degree, [n, terms], in the order of the bounds in
+def exponents_up_to(degree: int, nx: int) -> list[tuple[int, ...]]:
+    """The powers of every monomial of nx variables up to a degree, in the order of the bounds in
     vision_sls.perception.bounds: 1, x1, x1^2, ..., x0, x0 x1, ..."""
-    exponents = [powers for powers in product(range(degree + 1), repeat=x.shape[1]) if sum(powers) <= degree]
-    return np.stack([np.prod(x ** np.array(powers), axis=1) for powers in exponents], axis=1)
+    return [powers for powers in product(range(degree + 1), repeat=nx) if sum(powers) <= degree]
+
+
+def monomials(x: np.ndarray, degree: int) -> np.ndarray:
+    """All monomials of the columns of x [n, nx] up to a degree, [n, terms], in the order of exponents_up_to."""
+    return np.stack([np.prod(x ** np.array(powers), axis=1) for powers in exponents_up_to(degree, x.shape[1])], axis=1)
 
 
 def _fit_lp(terms: np.ndarray, errors: np.ndarray, uncovered: int, theta_max: float) -> np.ndarray:
@@ -61,10 +65,19 @@ class PolynomialBound:
         """In the format of UnicycleNoiseBound and TurtlebotNoiseBound."""
         np.savez(path, theta_poly=self.theta_poly, theta_bias=np.array([self.theta_bias]), degree=self.degree, nx=self.nx)
 
+    def raised(self, degree: int) -> "PolynomialBound":
+        """The same bound in the monomials of a higher degree, for a planner that reads a fixed number of coefficients."""
+        if degree < self.degree:
+            raise ValueError(f"a bound of degree {self.degree} has no form of degree {degree}")
+        higher, exponents = exponents_up_to(degree, self.nx), exponents_up_to(self.degree, self.nx)
+        theta = np.zeros(len(higher))
+        theta[[higher.index(powers) for powers in exponents]] = self.theta_poly
+        return PolynomialBound(theta, self.theta_bias, degree, self.nx)
+
 
 def fit_bound(x: np.ndarray, errors: np.ndarray, degree: int = 3, coverage: float = 0.97, bias_max: float = 0.04,
               relax: bool = True, solver: str = "lp", time_limit: float = 120.0, theta_max: float = 0.5,
-              verbose: bool = False) -> PolynomialBound:
+              verbose: bool = False, floor: float = 0.0) -> PolynomialBound:
     """The tightest bound that covers the errors.
 
     :param x: states [n, nx] that the bound depends on
@@ -77,12 +90,14 @@ def fit_bound(x: np.ndarray, errors: np.ndarray, degree: int = 3, coverage: floa
         time_limit are for the mixed-integer ones
     :param time_limit: in seconds; the best bound found until then is returned
     :param theta_max: largest coefficient
+    :param floor: for the solver lp, the constant part: the bound is nowhere smaller, also where the polynomial dips
+        between or outside the samples
     """
     if solver != "lp" and solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}, choose from lp, {', '.join(SOLVERS)}")
     n, terms = len(errors), monomials(x, degree)
     if solver == "lp":
-        return PolynomialBound(_fit_lp(terms, errors, int((1.0 - coverage) * n + 1e-9), theta_max), 0.0, degree, x.shape[1])
+        return PolynomialBound(_fit_lp(terms, errors, int((1.0 - coverage) * n + 1e-9), theta_max), floor, degree, x.shape[1])
     import cvxpy as cp
 
     big = 1.001 * errors.max()

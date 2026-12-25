@@ -13,7 +13,7 @@ EPSILON = 1e-10  # small value to avoid numerical issues
 
 SOLVER_OPTIONS: dict[str, dict] = {
     "qpoases": {"printLevel": "none"},
-    "osqp": {"osqp": {"verbose": False, "polish": True, "adaptive_rho": True}, "warm_start_primal": False},
+    "osqp": {"osqp": {"verbose": False, "polish": True, "adaptive_rho": True, "max_iter": 40_000}, "warm_start_primal": False},
 }
 
 

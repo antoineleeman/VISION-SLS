@@ -1,6 +1,7 @@
 """The components on their own and together: policies, simulators, perception, evaluator, registry and sweep."""
 
 import csv
+import json
 import subprocess
 import sys
 
@@ -12,8 +13,10 @@ from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.evaluation import Disturbance, Evaluator
 from vision_sls.experiments import ExperimentConfig, main
 from vision_sls.experiments import components as registry
+from vision_sls.experiments.record import file_hash, settings_of
 from vision_sls.experiments.scenarios import DISTURBANCES, make_scenario, short_hash
 from vision_sls.experiments.sweep import main as sweep
+from vision_sls.experiments.sweep import plan_is_stored, plan_name
 from vision_sls.interfaces import Information, Perception, Plan, Policy, Simulator
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
@@ -23,7 +26,7 @@ from vision_sls.simulation import ModelSimulator, true_model
 def stored(tmp_path_factory):
     """A light-dark plan."""
     output = tmp_path_factory.mktemp("plan")
-    assert main(["light-dark", "ours", "0", "--set", "tolerance=0.002", "--output", str(output)]) == 0
+    assert main(["light-dark", "ours", "0", "--output", str(output)]) == 0
     return output, Plan.load(output / "data/light-dark.npz")
 
 
@@ -235,6 +238,18 @@ def test_sweep_solves_each_plan_once(tmp_path):
     solved = plans[0].stat().st_mtime_ns
     assert sweep(arguments) == 0  # again: the plan is reused
     assert plans[0].stat().st_mtime_ns == solved
+
+
+def test_sweep_plans_again_for_a_new_bound_in_the_same_file(tmp_path):
+    bound, config = tmp_path / "bound.npz", ExperimentConfig("quadrotor", noise_bound=str(tmp_path / "bound.npz"))
+    np.savez(bound, theta_poly=np.ones((126, 5)))
+    plan = tmp_path / "data" / f"{plan_name(config)}.npz"
+    plan.parent.mkdir()
+    plan.write_bytes(b"plan")
+    plan.with_suffix(".json").write_text(json.dumps({"sha256": file_hash(plan), **settings_of(config)}))
+    assert plan_is_stored(config, tmp_path)
+    np.savez(bound, theta_poly=np.full((126, 5), 2.0))
+    assert not plan_is_stored(config, tmp_path)
 
 
 @pytest.mark.parametrize("axis", ["rollouts=1,2", "unknown=1", "seed"])

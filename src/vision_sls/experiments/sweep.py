@@ -21,7 +21,7 @@ from typing import Any
 
 from vision_sls.experiments import components
 from vision_sls.experiments.config import ExperimentConfig
-from vision_sls.experiments.record import file_hash
+from vision_sls.experiments.record import describe_task, file_hash, plan_settings, settings_of
 from vision_sls.experiments.runner import PlanningError, parse, parser_for, plan, save_rollouts
 from vision_sls.experiments.scenarios import make_scenario, short_hash
 from vision_sls.simulation import true_model
@@ -64,19 +64,24 @@ def grid(base: ExperimentConfig, axes: Sequence[tuple[str, list[Any]]]) -> list[
 
 
 def plan_name(config: ExperimentConfig) -> str:
-    return "sweep_plan_" + short_hash(config.planner_key())
+    """From all that the plan depends on, defaults too: the same plan has one name, however its settings are written."""
+    return "sweep_plan_" + short_hash(settings_of(config))
 
 
 def rollout_name(config: ExperimentConfig) -> str:
-    return "sweep_" + short_hash({**config.planner_key(), **config.rollout_key(), "rollouts": config.rollouts})
+    scenario = make_scenario(config)
+    return "sweep_" + short_hash({
+        "plan": plan_name(config), "variant": config.variant, "index": config.index, "seed": config.seed,
+        "rollouts": config.rollouts, "true_model": config.true_model, "components": components.resolve(scenario, config),
+        "disturbance": describe_task(scenario, config)["disturbance"]})
 
 
 def plan_is_stored(config: ExperimentConfig, output: Path) -> bool:
-    record, path = output / "data" / f"{plan_name(config)}.json", output / "data" / f"{plan_name(config)}.npz"
-    if not (record.exists() and path.exists()):
+    path = output / "data" / f"{plan_name(config)}.npz"
+    if not (path.exists() and path.with_suffix(".json").exists()):
         return False
-    stored = json.loads(record.read_text())
-    return stored.get("sha256") == file_hash(path) and ExperimentConfig(**stored["config"]).planner_key() == config.planner_key()
+    stored = json.loads(path.with_suffix(".json").read_text())
+    return bool(stored.get("sha256") == file_hash(path) and plan_settings(stored["solver"], stored["task"]) == settings_of(config))
 
 
 def simulate(config: ExperimentConfig, output: Path) -> dict[str, float]:
