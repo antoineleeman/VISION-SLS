@@ -4,7 +4,7 @@ An experiment file, in YAML, groups what the plan and what the rollouts depend o
 
     scenario: parking-lot
     plan:
-      variant: ours            # ours, CE or nonrobust
+      variant: ours            # ours, CE, nonrobust or nonrobust-CE
       index: 0                 # start and goal
       solver: {tolerance: 1.0e-4}
       noise_bound: bound.npz   # another noise bound for the planner's model, where the scenario takes one
@@ -32,6 +32,7 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "ours": {},
     "CE": {"certainty_equivalent": True},
     "nonrobust": {"non_robust": True},
+    "nonrobust-CE": {"non_robust": True, "certainty_equivalent": True},  # and gathers no information
 }
 
 

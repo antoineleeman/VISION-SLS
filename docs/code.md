@@ -43,6 +43,7 @@ Each setting has one place. `scenarios.py` defines the problem of an experiment 
 | TurtleBot, the plan that ran on the robot | `turtlebot.yaml` |
 | SDP benchmarks (MOSEK) | `light-dark-sdp.yaml`, `parking-lot-sdp.yaml` |
 | F1/10 car | `f1tenth.yaml` |
+| Baseline on the F1/10 car, after Yang et al. | `robust-cbf.yaml` |
 | Learned CBF baseline | `cbf.yaml` |
 | Sensitivity to the process noise of the car | `parking-lot-sensitivity.yaml` |
 
@@ -54,7 +55,7 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
 | `dyn` | dynamics and measurement models; their docstrings give the order, units and frame of the states | simulators, networks |
-| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` and `RobustCBFPolicy` (baselines) | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images, `hallway` has the LiDAR of the F1/10 car | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
@@ -88,7 +89,7 @@ Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the o
 
 The rollouts can use other components and another robot than the planner's model:
    - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
-   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
+   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan), `robust-cbf` and `vanilla-cbf` the baseline on the F1/10 car (with `--perception lidar-state`)
    - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
    - `--video` renders the first rollout through the scene's camera when the simulator doesn't
    - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark

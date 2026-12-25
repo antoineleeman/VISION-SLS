@@ -41,8 +41,10 @@ class Scenario:
     assets: str | None = None  # folder in expe with the scene and network files
     camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
     network: Callable[..., Any] | None = None  # from the assets, the planner's model and maybe a checkpoint, a perception
+    state_network: Callable[[Path], Any] | None = None  # from the assets, a perception that measures the state itself
     noise_bound: Callable[[Path], Any] | None = None  # from a file, a noise bound that the model can take instead of its own
     cbf_planner: dict[str, np.ndarray] | None = None  # of the learned CBF baseline: Q, R, Qf, guess of NominalPlanner
+    cbf_target: np.ndarray | None = None  # of the baseline RobustCBFPolicy: the position it drives to
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
         known = [option.name for option in fields(SolverConfig)]
@@ -343,6 +345,12 @@ def lidar_network(assets: Path, model: Any) -> Any:
     return LidarPerception.load(assets / "data/lidar_network.pt")
 
 
+def lidar_state_network(assets: Path) -> Any:
+    from vision_sls.perception.lidar import LidarPerception
+
+    return LidarPerception.load(assets / "data/lidar_state_network.pt")
+
+
 def sample_across_the_hallway(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     """Start anywhere up to 0.5 m from the middle of the hallway, then random directions at every step."""
     uniform = sample_uniform(m, N, rng, rollout)
@@ -361,7 +369,8 @@ def f1tenth(index: int = 0) -> Scenario:
                     regularization=(1e6, 1e6, 1e6), x0=np.array([0.0, -5.0, np.pi / 2]), xG=np.array([0.0, 9.0, np.pi / 2]),
                     solver={"H_reg_coef": 1e-6}, sample=sample_across_the_hallway, plan_name="f1tenth",
                     simulate_after_planning=True, simulator="lidar", perception="lidar", assets="f1tenth",
-                    camera=hallway_lidar, network=lidar_network)
+                    camera=hallway_lidar, network=lidar_network, state_network=lidar_state_network,
+                    cbf_target=np.array([6.0, 9.25]))  # in the next hallway, to the right
 
 
 def g1_camera(assets: Path | None) -> Any:

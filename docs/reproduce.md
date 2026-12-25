@@ -27,7 +27,8 @@ The [table in the README](../README.md#reproduction-status) lists every number o
 | Table II, on the original image features | 91.4% to 99% | 86.2% to 96.8% |
 | F1/10, ours | no collision | no collision |
 | Learned CBF baseline, which you train on images of your own computer; hours | 65.47% | 65.9% on average; single starts differ |
-| Table I, humanoid, 1 of the 15 starts; hours | ours and CE 100%, NR 2% | ours and CE 100%, NR 100%, see [below](#paper-and-revised-settings) |
+| F1/10, controller of Yang et al. | 93% | 100%, written after their article, see [below](#figures-and-tables) |
+| Table I, humanoid, the published start and 15 random ones; hours | ours and CE 100%, NR 2% | ours and CE 100%, NR 100%, see [below](#paper-and-revised-settings) |
 
 **Only with matching hardware, or a network trained again for yours.** The 4D car and the quadrotor see through a camera that PyBullet renders, and the rendered images may differ between GPUs. The perception networks were trained on images of a Linux computer with an NVIDIA GPU, so on other hardware this part may need to be trained again:
 
@@ -42,7 +43,6 @@ The [table in the README](../README.md#reproduction-status) lists every number o
 
 - The runs of the TurtleBot (Fig. 1 c–e) need the robot. The plan and the three recorded runs are here, the camera frames of Fig. 1 (e) are not.
 - 14 of the 15 starts of the humanoid in Table I, the training images and training scripts of the car's and the quadrotor's networks, and the calibration data of the quadrotor were not published.
-- The 93% that the paper compares with on the F1/10 car comes from the article of Yang et al., whose controller is not here.
 
 ## Paper and revised settings
 
@@ -79,7 +79,13 @@ Success and violation rates with the paper settings on a Mac with M1. The car an
 | CE | 93.47% / 6.53% | 93.3% / 6.7% | 100% / 0% | 100% / 0% | 100% / 0% | the plan of ours |
 | NR | 48.13% / 55.87% | 10.0% / 96.7% | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 100% / 0% |
 
-For the humanoid, the rates are those of the closed loop. The rollout file also has the planned input without feedback (`rollout_states_open`), where 42% of the rollouts violate a limit, for ours and NR alike. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
+For the humanoid, the rates are those of the closed loop. The rollout file also has the planned input without feedback (`rollout_states_open`), where 42% of the rollouts violate a limit, for ours and NR alike. `random_starts.py` simulates the same plans from 15 random starts, 0.05 from the published one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
+
+For the 4D car, the variant `nonrobust-CE` plans without tightening the constraints, as NR, and without the cost of the tubes that makes a plan gather information, as CE. Through the camera it has 52.7% / 47.3% over the 15 starts with 10 rollouts each, and with the replayed errors of the original images, 50 rollouts each, 54.3% / 47.7%:
+
+```
+python -m vision_sls.experiments.sweep --config expe/configs/paper/parking-lot.yaml --perception dino-local --vary variant=nonrobust-CE --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --output table1/nonrobust-CE
+```
 
 With the revised solver all quadrotor plans converge, but for the 4D car only 11 of 15 starts do for ours, 15 for CE and 5 for NR: its averages would leave out the others.
 
@@ -161,10 +167,26 @@ for v in ('ours', 'CE', 'nonrobust'):
 python -m vision_sls.experiments --config expe/configs/f1tenth.yaml --output results/f1tenth
 ```
 
-All rollouts are safe (constraint violation rate 0%), as in the paper. The 93% that the paper compares with is from the article of Yang et al.; their controller is not in this repository. Differences from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
+All rollouts are safe (constraint violation rate 0%), as in the paper. Differences from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
 
 - **The network is trained again**, since the original weights are not in its repository, for the measurement matrix `C` of the original one. The plan assumes a constant noise bound of 0.5, which holds for 99.9% of the scans at states between those of the training.
 - **The LiDAR is written anew**, since the original simulator is under the GPL. It gives the same distances.
+
+The 93% that the paper compares with is from the article of [Yang et al.](https://arxiv.org/abs/2304.00194) We wrote their controller after it, without their code: a barrier function that keeps the estimated position 0.35 m, the margin of the article, away from the walls. `vanilla-cbf` has no margin and trusts the estimate:
+
+```
+python -m vision_sls.experiments --config expe/configs/robust-cbf.yaml --output results/robust-cbf
+python -m vision_sls.experiments --config expe/configs/robust-cbf.yaml --controller vanilla-cbf --output results/robust-cbf
+```
+
+| Safe rollouts of 100 | Article | Here |
+| --- | --- | --- |
+| With the margin | 93% | 100% |
+| Without | 16% | 0% |
+
+- **The task is ours:** 14 m of hallway. That of the article goes on around the corner.
+- **The nominal controller is our guess**, since the article does not give its gains nor its reference: a proportional one towards the next hallway, which pulls the car to the wall. One along the middle of the hallway stays safe without a margin too.
+- **The network is trained anew** with `train_lidar_state.py`. 75% of its errors, across the hallway and of the heading, are below 0.08; the article has 0.32 for the state.
 
 **Learned CBF.** The baseline follows a nominal IPOPT trajectory and replaces the inputs after which a network, trained on images of the scene, sees the car too close to an obstacle. It observes the true state and may render the image of any state, which our controller cannot. The trained network is in the repository, so the first two commands are only needed to train it again:
 
@@ -194,7 +216,7 @@ Notes on single results:
 
 - **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. The tube costs of ours are those of the paper to every digit; solve times depend on the computer.
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
-- **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`.
+- **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`. `random_starts.py` simulates the same plan from random starts, with and without feedback.
 - **Table II.** `train_error_bound.py` fits the bound for every number of samples in the table and tests it on 2500 other states. The default solver takes seconds and needs no licence; `--solver mosek`, `gurobi` or `scipy` solves the mixed-integer program of the paper, which from about 500 samples does not find a useful bound within minutes. `verify_perception.py` tests a bound on images rendered now. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`, bound: `train_obs_error_bound.py`) are in this repository.
 - **Not in this repository, nor in the original one:** the training images and training scripts of the car's and quadrotor's perception networks, the calibration data of the quadrotor, the camera frames of Fig. 1 (e), and the other 14 initial states of the humanoid. The trained networks and the fitted bounds of each experiment are included.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
