@@ -69,7 +69,17 @@ Each run writes its plan, its rollouts and a record of its configuration in `dat
 
 ## Compare your own method
 
-You can use this repository to compare perception-based output-feedback controllers on the same task, under the same noise. Add your robot as a `Model` in `src/vision_sls/dyn`: its dynamics, measurement equation, limits and noise (`light_dark_of.py` is a short example). Describe the task, with its start, goal, horizon, costs and obstacles, as a `Scenario` in `src/vision_sls/experiments/scenarios.py`, and add it to `SCENARIOS`. Write your controller in `src/vision_sls/control`, as a class with `information` (what it observes and knows), `reset(env_ids)` and `act(observations)`, and register it in `CONTROLLERS` of `src/vision_sls/experiments/components.py`; if it does not follow our plan, add its own to `OWN_PLAN`. A new simulator or perception network is registered in the same file. A sweep then runs the controllers side by side and writes the success and violation rates of each in `sweep.csv`, here for ours and the plan without feedback:
+Compare perception-based output-feedback controllers on the same task, under the same noise:
+
+| To add | Write | Register it in |
+| --- | --- | --- |
+| Robot: dynamics, measurement equation, limits, noise | a `Model` in `src/vision_sls/dyn`, such as `light_dark_of.py` | |
+| Experiment: start, goal, horizon, costs, obstacles | a `Scenario` in `src/vision_sls/experiments/scenarios.py` | `SCENARIOS`, same file |
+| Controller | a class in `src/vision_sls/control` with `information` (what it observes and knows), `reset(env_ids)` and `act(observations)` | `CONTROLLERS` in `src/vision_sls/experiments/components.py`; `OWN_PLAN` too if it does not follow our plan |
+| Simulator | a class in `src/vision_sls/simulation` | `SIMULATORS` in `components.py` |
+| Perception | a class in `src/vision_sls/perception` | `PERCEPTIONS` in `components.py` |
+
+A sweep then runs the controllers side by side and writes the success and violation rates of each in `sweep.csv`, here for ours and the plan without feedback:
 
 ```
 python -m vision_sls.experiments.sweep light-dark --vary controller=sls,open-loop --output results/comparison
