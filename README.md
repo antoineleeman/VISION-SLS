@@ -39,7 +39,6 @@ Every numerical result of the paper, and what we measured on one laptop (MacBook
 
 - **Exact:** the same number, to the digits that the paper gives.
 - **Approximate:** the same conclusion and a similar magnitude; the note tells what differs.
-- **Differs:** measured with the settings of the paper, but the magnitude is another; the note tells what we know.
 - **Not reproduced:** not possible with this repository alone.
 - **Additional:** our own experiment, not one of the paper.
 
@@ -60,7 +59,8 @@ Rates are success / constraint violation, averaged over the starts.
 | 10D quadrotor, camera, NR | 29.47% / 92.8% | 34.0% / 74.0% | Approximate | as above |
 | **59D humanoid** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | the published start, and 15 random ones near it with the same plan |
 | 59D humanoid, CE | 100% / 0% | 100% / 0% | Approximate | the same plan as ours, as in the paper: the noise bound is constant |
-| 59D humanoid, NR | 2% / 98% | 100% / 0% | Differs | as above; without feedback, 100% of the rollouts from the random starts violate a limit |
+| 59D humanoid, NR | 2% / 98% | 66.7% / 100% | Approximate | the violation rate; more rollouts reach the goal here. The planned inputs without feedback, which we assume for Table I, from the 15 random starts |
+| 59D humanoid, NR with feedback | | 100% / 0% | Additional | the published start, and the 15 random ones |
 | **F1/10 car with LiDAR**, ours: safe rollouts | 100% | 100% | Approximate | network trained again, LiDAR written anew |
 | F1/10 car, controller of Yang et al. | 93% | 100% | Approximate | written after their article, in the hallway before its corner; 0% without its margin (16% in the article) |
 | **Coverage of the error bound** (Table II), 50 / 100 / 250 / 500 / 1500 points | 91.4 / 92.2 / 97.4 / 99 / 99% | 86.2 / 90.8 / 95.8 / 95.7 / 96.8% | Approximate | another choice of points and another solver |

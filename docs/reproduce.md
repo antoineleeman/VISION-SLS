@@ -28,7 +28,7 @@ The [table in the README](../README.md#reproduction-status) lists every number o
 | F1/10, ours | no collision | no collision |
 | Learned CBF baseline, which you train on images of your own computer; hours | 65.47% | 65.9% on average; single starts differ |
 | F1/10, controller of Yang et al. | 93% | 100%, written after their article, see [below](#figures-and-tables) |
-| Table I, humanoid, the published start and 15 random ones; hours | ours and CE 100%, NR 2% | ours and CE 100%, NR 100%, see [below](#paper-and-revised-settings) |
+| Table I, humanoid, the published start and 15 random ones; hours | ours and CE 100%, NR 2% success, 98% violation | ours and CE 100%, NR without feedback 66.7% success, 100% violation, see [below](#paper-and-revised-settings) |
 
 **Only with matching hardware, or a network trained again for yours.** The 4D car and the quadrotor see through a camera that PyBullet renders, and the rendered images may differ between GPUs. The perception networks were trained on images of a Linux computer with an NVIDIA GPU, so on other hardware this part may need to be trained again:
 
@@ -71,16 +71,17 @@ Success and constraint-violation rates over the 15 starts of Table I:
 | CE | 90.13% / 9.87% | 90.13% / 9.87% | 90.13% / 9.87% |
 | NR | 87.73% / 12.27% | 87.73% / 12.27% | 92.93% / 7.07% |
 
-Success and violation rates with the paper settings on a Mac with M1. The car and the quadrotor see through the camera, with the networks trained again for the M1, from the 15 starts: 10 rollouts each for the car, 50 for the quadrotor. The humanoid has 50 rollouts from the one published start:
+Success and violation rates with the paper settings on a Mac with M1. The car and the quadrotor see through the camera, with the networks trained again for the M1, from the 15 starts: 10 rollouts each for the car, 50 for the quadrotor. The humanoid has 50 rollouts from the one published start, and its NR 50 from each of 15 random ones:
 
 | | 4D car, published | 4D car, here | Quadrotor, published | Quadrotor, here | Humanoid, published | Humanoid, here |
 | --- | --- | --- | --- | --- | --- | --- |
 | Ours | 98.53% / 1.6% | 100% / 1.3% | 100% / 0% | 100% / 0% | 100% / 0% | 100% / 0% |
 | CE | 93.47% / 6.53% | 93.3% / 6.7% | 100% / 0% | 100% / 0% | 100% / 0% | the plan of ours |
-| NR | 48.13% / 55.87% | 52.7% / 47.3% (`nonrobust-CE`) | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 100% / 0% |
+| NR | 48.13% / 55.87% | 52.7% / 47.3% (`nonrobust-CE`) | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 66.7% / 100% (without feedback) |
 | NR of the 4D car with information gathering (`nonrobust`) | | 10.0% / 96.7% | | | | |
+| NR of the humanoid with feedback | | | | | | 100% / 0% |
 
-For the humanoid, the rates are those of the closed loop. The rollout file also has the planned input without feedback (`rollout_states_open`), where 42% of the rollouts violate a limit, for ours and NR alike. `random_starts.py` simulates the same plans from 15 random starts, 0.05 from the published one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
+For the humanoid, we assume that the NR of Table I applies the planned inputs without feedback; the other rates are those of the closed loop. The rollout file of `run_G1.py` has both, without feedback as `rollout_states_open`: from the published start, 42% of these rollouts violate a limit, for ours and NR alike. `random_starts.py`, with the variant `nonrobust` for NR, simulates the same plans from 15 random starts, 0.05 from the published one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it about 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
 
 The 4D car has two non-robust variants, and neither tightens the constraints. `nonrobust` keeps the cost of the tubes that makes a plan gather information; `nonrobust-CE` leaves it out, as CE does, and we assume that it is the NR of Table I. With the replayed errors of the original images, 50 rollouts per start, `nonrobust-CE` has 54.3% / 47.7% and `nonrobust` 13.6% / 94.7%. Through the camera:
 
@@ -150,7 +151,7 @@ STARTS=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14
 for experiment in light-dark parking-lot quadrotor; do
   python -m vision_sls.experiments.sweep --config $CONFIGS/$experiment.yaml --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/$SETTINGS/$experiment
 done
-python -m vision_sls.experiments.sweep --config $CONFIGS/../humanoid.yaml --vary variant=ours,CE,nonrobust --output table1/humanoid   # one start; ours and CE share their plan
+python -m vision_sls.experiments.sweep --config $CONFIGS/../humanoid.yaml --vary variant=ours,CE,nonrobust --output table1/humanoid   # one start, with feedback; ours and CE share their plan. NR without: expe/humanoid/random_starts.py
 python -m vision_sls.experiments.sweep --config $CONFIGS/parking-lot.yaml --vary variant=nonrobust-CE --vary index=$STARTS --output table1/$SETTINGS/parking-lot-nr   # NR of the 4D car
 ```
 
