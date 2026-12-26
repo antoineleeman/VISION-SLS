@@ -17,7 +17,7 @@ class SolverConfig:
     max_iterations: int = 100  # SCP
     tolerance: float = 1e-3
     accept_unconverged: bool = False  # use the plan of the last iteration when max_iterations is reached
-    # The paper had the next three False, see expe/configs/paper
+    # The settings of the paper have the next three False, see expe/configs/paper
     delayed_process_noise: bool = True  # the noise that moves the robot to a state is that of the step before
     delayed_noise: bool = True  # the gradient of the tube cost takes the sensor noise one step before, as the tube does
     convex_tube_cost: bool = True  # drop the negative curvature of the tube cost

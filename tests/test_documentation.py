@@ -28,8 +28,9 @@ def commands():
             words = shlex.split(line, comments=True)
             if any("humanoid" in word or word.startswith("<") for word in words):
                 continue
-            for value in VALUES["$CONFIGS/$experiment"] if "$CONFIGS" in line else [""]:
-                yield [word.replace("$CONFIGS/$experiment", value).replace("$STARTS", VALUES["$STARTS"][0]) for word in words]
+            for value in VALUES["$CONFIGS/$experiment"] if "$experiment" in line else [""]:
+                yield [word.replace("$CONFIGS/$experiment", value).replace("$CONFIGS", "expe/configs/paper")
+                       .replace("$STARTS", VALUES["$STARTS"][0]) for word in words]
 
 
 @pytest.mark.parametrize("command", commands(), ids=" ".join)

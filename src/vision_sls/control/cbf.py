@@ -90,8 +90,7 @@ class LearnedCBFPolicy:
         """The next input of the plan, or steer to the goal without one."""
         if self.outdated[env]:
             found = self.planner.solve(state)
-            # From its first input. The original skips it since its lines that applied it are commented out, and then the
-            # car often gets stuck
+            # from its first input: if that one is skipped, the car often gets stuck
             self.inputs[env], self.step[env], self.outdated[env] = None if found is None else found[1].T, 0, False
         inputs = self.inputs[env]
         if inputs is None or self.step[env] >= len(inputs):

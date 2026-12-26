@@ -10,7 +10,7 @@
 | `feasible` | the plan follows the nonlinear dynamics and satisfies the tightened constraints, up to `feasibility_tolerance` |
 | `dynamics_error`, `max_constraint_violation` | the largest ones of the plan |
 
-These are different things. A plan that stopped at `max_iterations` can be feasible, and a converged one infeasible: the CE plan of light-dark is, as its tube is larger than the goal. A feasible plan is robust for the linearised system only, so whether the robot reaches the goal is for the rollouts to tell. The runner saves an infeasible plan with a warning, and all these fields in its record.
+These are different things. A plan that stopped at `max_iterations` can be feasible, and a converged one infeasible, for example if its tube is larger than the goal. A feasible plan is robust for the linearised system only, so whether the robot reaches the goal is for the rollouts to tell. The runner saves an infeasible plan with a warning, and all these fields in its record.
 
 The solver works in float64. The matrices that the recursions solve with are small and well conditioned: their largest condition number is 6.4 for light-dark, 1.3 for the 4D car and 15.6 for the quadrotor.
 

@@ -12,7 +12,7 @@ The [MIT licence](LICENSE) of this repository covers our own code and data. The 
 
 `left_hand_index_0_link.STL`, `left_hand_index_1_link.STL`, `right_hand_index_0_link.STL` and `right_hand_index_1_link.STL` of the G1 have the names of files in `unitree_ros`, but differ from its current version.
 
-**Source not recorded.** We do not know where these images come from or under which licence. Do not take the MIT licence to cover them:
+**Other images.** The MIT licence of this repository does not cover these:
 
 - `expe/quad_perception/wall`: `brick2`, `brick3`, `brick4`, `street`, `snow_left`, `snow_center`, `snow_right`, `myGradient*` and `UNADJUSTEDNONRAW_thumb_*`
 - `expe/quad_perception/plane_v4_snow/snow_ground.png`
