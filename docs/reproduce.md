@@ -110,11 +110,11 @@ Each experiment has a folder in `expe`; run its scripts from there. A planner sc
 
 | Result | Experiment | Commands, from the folder | Time |
 | --- | --- | --- | --- |
-| Fig. 1 (a, b) | humanoid | `expe/humanoid`: `python main_G1_of.py`, `python run_G1.py`, `python plot_rollout.py` | hours |
-| Fig. 1 (c–e) | TurtleBot | `expe/hardware`: `python turtlebot_plan.py`, then the robot, then `python plot_rollout.py` | seconds |
-| Fig. 3 | light-dark | `expe/light-dark`: `python main_light_dark.py`, `python plot.py`, `python plot_scaling.py` | seconds |
+| Fig. 1 (b), all states of the humanoid | humanoid | `expe/humanoid`: `python main_G1_of.py`, `python run_G1.py`, `python plot_rollout.py` | hours |
+| Fig. 1 (c) | TurtleBot | `expe/hardware`: `python turtlebot_plan.py`, then the robot, then `python plot_rollout.py` | seconds |
+| Fig. 3 | light-dark | `expe/light-dark`: `python main_light_dark.py ours`, `python main_light_dark.py CE`, `python plot.py` | seconds |
 | Fig. 4 | 4D car | `expe/parking_lot`: `python main_parking_lot.py` for each variant (`nonrobust` with the paper settings, see below), `python run_parking_lot_dino.py` for `ours` and `nonrobust`, `python plot.py` | minutes |
-| Fig. 5 | quadrotor | `expe/quad_perception`: `python main_quad10d_perception.py` for each variant, `python run_quad_dino.py` for `ours` and `nonrobust`, `python plot_with_baselines.py` | minutes |
+| Fig. 5 | quadrotor | `expe/quad_perception`: `python main_quad10d_perception.py` for each variant, `python run_quad_dino.py` for `ours` and `nonrobust`, `python plot_with_baselines.py`; `python plot_rollout.py` for all states | minutes |
 | Table I | all four | the sweeps below | hours |
 | Sec. VIII-A | F1/10 car | `expe/f1tenth`: `python train_lidar.py` to train the network again, then the command below | minutes |
 | Learned CBF baseline | 4D car | `expe/learned_cbf`: `python generate_cbf_data.py`, `python train_cbf.py`, then the sweep below | hours |
@@ -202,13 +202,13 @@ This took about 75 minutes on an M1 with `--jobs 3`. What this version of the ba
 
 Notes on single results:
 
-- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. Solve times depend on the computer.
-- **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
-- **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`. `random_starts.py` simulates the same plan from random starts, with and without feedback.
+- **Fig. 3 (a, b).** `plot.py` shows the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot.py --measured data/scaling.json` shows the result. Solve times depend on the computer.
+- **Fig. 1 (c), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` shows the three runs in `visited_poses_DINO_*.npz`.
+- **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`, the front view of (a). `random_starts.py` simulates the same plan from random starts, with and without feedback.
 - **Table II.** `train_error_bound.py` fits the bound for every number of samples in the table and tests it on 2500 other states. The default solver takes seconds and needs no licence; `--solver mosek`, `gurobi` or `scipy` solves the mixed-integer program of the paper, which needs more than a few minutes from about 500 samples. `verify_perception.py` tests a bound on images rendered now. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`, bound: `train_obs_error_bound.py`) are in this repository.
 - **SDP benchmark of the 4D car.** `expe/parking_lot/run_benchmark_SDP.py` solves the parking lot with MOSEK in about 15 minutes.
 
-**Options of the figures.** Every figure script has `--pdf` for a vector figure, and `--help` lists the rest: `--zoom`, `--letters` and `--nonrobust-rollout` for the 4D car, `--open-loop` for the quadrotor, `--states` and `--all` for the humanoid, `--number-runs` and `--title` for the TurtleBot.
+**Figures.** The scripts draw the figures of the paper into `imgs`, with 10 rollouts each. They need LaTeX. `--pdf` saves a vector figure too.
 
 **Options of the training.** `expe/hardware/config/learn_model.yaml` sets the layers and activations, the weights of the loss, the decay of the learning rate, a start from trained weights, and logging to Weights & Biases (off by default: it sends the settings and losses to its server). `train_observability.py` writes `checkpoints/turtlebot_local_*.pt` and leaves the networks of the paper as they are.
 

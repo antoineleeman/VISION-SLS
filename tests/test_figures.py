@@ -17,6 +17,7 @@ from PIL import Image
 
 from vision_sls.experiments import main
 from vision_sls.experiments.scenarios import PARKING_OFFSET
+from vision_sls.plotting import figures
 
 EXPE = Path(__file__).parents[1] / "expe"
 CAR_IMAGES = "parking_lot/data/unicycle_10000_512small_03width_background4_075w_3pi4_op097_dino_1536_states_large_val.pt"
@@ -62,39 +63,76 @@ def backbone(monkeypatch):
 
 def draw(script, folder, monkeypatch, *options):
     """Run a figure script in a folder with its data, without LaTeX and at a low resolution."""
-    text = (EXPE / script).read_text()
-    assert '"text.usetex": True' in text
-    copy = folder / Path(script).name
-    copy.write_text(text.replace('"text.usetex": True', '"text.usetex": False').replace("dpi=300", "dpi=40")
-                    .replace('"figure.dpi": 300', '"figure.dpi": 40'))
+    monkeypatch.setattr(figures, "PAPER_STYLE", {"text.usetex": False, "figure.dpi": 40})
     monkeypatch.chdir(folder)
     monkeypatch.setattr("sys.argv", [script, *map(str, options)])
     with matplotlib.rc_context():
-        runpy.run_path(str(copy), run_name="__main__")
+        runpy.run_path(str(EXPE / script), run_name="__main__")
     matplotlib.pyplot.close("all")
 
 
-def assert_drawn(path):
+def assert_drawn(path, height=100):
     image = np.asarray(Image.open(path).convert("L"))
-    assert min(image.shape) > 100 and image.std() > 5
+    assert min(image.shape) > height and image.std() > 5
 
 
 def copy_run(folder, names):
     for source, target in names.items():
-        shutil.copy(folder / "data" / f"{source}.npz", folder / "data" / f"{target}.npz")
+        for suffix in (".npz", ".json"):
+            shutil.copy(folder / "data" / f"{source}{suffix}", folder / "data" / f"{target}{suffix}")
+
+
+def make_up_run(folder, plan, rollouts, nx, steps):
+    """A plan and its rollouts with random numbers, for experiments that take too long or need the robot."""
+    random = np.random.default_rng(0)
+    states = np.cumsum(random.normal(size=(nx, steps)), axis=1) / 20
+    (folder / "data").mkdir()
+    np.savez(folder / "data" / f"{plan}.npz", nominal_traj=states, backoff_x=np.full((steps, nx), 0.1))
+    (folder / "data" / f"{plan}.json").write_text('{"cost_tube": 1234.5}')
+    if rollouts:
+        runs = states + random.normal(size=(12, nx, steps)) / 50
+        np.savez(folder / "data" / f"{rollouts}.npz", rollout_states=runs, rollout_states_open=runs + 0.01)
 
 
 def test_light_dark_figure(tmp_path, monkeypatch):
-    assert main(["light-dark", "ours", "3", "--output", str(tmp_path)]) == 0
+    for variant in ("ours", "CE"):
+        assert main(["light-dark", variant, "3", "--output", str(tmp_path)]) == 0
     draw("light-dark/plot.py", tmp_path, monkeypatch)
-    draw("light-dark/plot_scaling.py", tmp_path, monkeypatch)
+    assert_drawn(tmp_path / "imgs/light_dark.png")
+    paper = (tmp_path / "imgs/light_dark.png").read_bytes()
     measured = {tube: {N: {"seconds": seconds * int(N), "tube_cost": 600.0 + int(N)} for N in ("20", "30")}
                 for tube, seconds in (("riccati", 0.1), ("mosek", 2.0))}
     (tmp_path / "scaling.json").write_text(json.dumps(measured))
-    draw("light-dark/plot_scaling.py", tmp_path, monkeypatch, "--measured", tmp_path / "scaling.json")
-    for image in (tmp_path / "imgs").iterdir():
-        assert_drawn(image)
-    assert len(list((tmp_path / "imgs").iterdir())) >= 2
+    draw("light-dark/plot.py", tmp_path, monkeypatch, "--measured", tmp_path / "scaling.json")
+    assert (tmp_path / "imgs/light_dark.png").read_bytes() != paper
+
+
+def test_humanoid_figures(tmp_path, monkeypatch):
+    make_up_run(tmp_path, "G1_robust", "G1_rollout", nx=59, steps=6)
+    draw("humanoid/plot_rollout.py", tmp_path, monkeypatch)
+    for name in ("", "_all_CL", "_all_OL_CL"):
+        assert_drawn(tmp_path / f"imgs/G1_rollout{name}.png")
+
+
+def test_quadrotor_states_figure(tmp_path, monkeypatch):
+    make_up_run(tmp_path, "quad10d_perception_1", "rollout_1", nx=10, steps=36)
+    draw("quad_perception/plot_rollout.py", tmp_path, monkeypatch, "--index", 1, "--pdf")
+    assert_drawn(tmp_path / "imgs/rollout_quad10d.png")
+    assert (tmp_path / "imgs/rollout_quad10d.pdf").exists()
+
+
+def test_turtlebot_figures(tmp_path, monkeypatch):
+    make_up_run(tmp_path, "turtlebot_CE_0", None, nx=3, steps=61)
+    for run in (EXPE / "hardware").glob("visited_poses_*.npz"):
+        shutil.copy(run, tmp_path)
+    draw("hardware/plot_rollout.py", tmp_path, monkeypatch)
+    assert_drawn(tmp_path / "imgs/turtlebot_rollout.png")
+    assert not (tmp_path / "imgs/turtlebot_images.png").exists(), "without the images of the robot"
+    (tmp_path / "obs_imgs_DINO_1_6").mkdir()
+    for step in range(60):
+        Image.effect_noise((64, 64), 80).save(tmp_path / f"obs_imgs_DINO_1_6/frame_{step:03d}.png")
+    draw("hardware/plot_rollout.py", tmp_path, monkeypatch)
+    assert_drawn(tmp_path / "imgs/turtlebot_images.png", height=50)
 
 
 def test_parking_lot_through_images(tmp_path, backbone, monkeypatch):
@@ -119,8 +157,6 @@ def test_parking_lot_through_images(tmp_path, backbone, monkeypatch):
     (tmp_path / "video_frames_CE").rename(tmp_path / "video_frames")
     draw("parking_lot/plot.py", tmp_path, monkeypatch)
     assert_drawn(tmp_path / "imgs/parking_lot_full.png")
-    draw("parking_lot/plot.py", tmp_path, monkeypatch, "--nonrobust-rollout", 0, "--zoom", -0.75, -0.25, 0.75, 1.25)
-    assert_drawn(tmp_path / "imgs/parking_lot_zoom.png")
 
 
 def test_quadrotor_through_images(tmp_path, backbone, monkeypatch):
@@ -136,4 +172,3 @@ def test_quadrotor_through_images(tmp_path, backbone, monkeypatch):
     (tmp_path / "video_frames_CE").rename(tmp_path / "video_frames")
     draw("quad_perception/plot_with_baselines.py", tmp_path, monkeypatch)
     assert_drawn(tmp_path / "imgs/quad_perception.png")
-    assert_drawn(tmp_path / "imgs/quad_perception_zoom.png")
