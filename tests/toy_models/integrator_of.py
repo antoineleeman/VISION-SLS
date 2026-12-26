@@ -3,7 +3,7 @@ import numpy as np
 
 from toy_models.integrator import Integrator
 from vision_sls.dyn.LTI_OF import LTI_OF
-from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
+from vision_sls.geometry import minkowski_sum_polygons
 
 
 class Integrator_OF(LTI_OF):

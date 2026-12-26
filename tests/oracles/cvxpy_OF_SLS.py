@@ -2,8 +2,8 @@ import cvxpy as cp
 import numpy as np
 from scipy.linalg import block_diag, sqrtm
 
+from vision_sls.solver.blocks import block_diagonal, downshift, matrix_to_tensor, tensor_to_matrix
 from vision_sls.solver.ocp_of import OCP_OF
-from vision_sls.util.SLS import SLS
 
 
 class cvxpy_OF_SLS(OCP_OF):
@@ -92,8 +92,8 @@ class cvxpy_OF_SLS(OCP_OF):
         R_reg_blk = block_diag(np.kron(np.eye(N + 1), R_reg))
         # the last block of R_reg_blk is not used
 
-        F_blk = SLS.convert_list_to_blk_matrix(F_list)
-        E_blk = SLS.convert_list_to_blk_matrix(E_list)
+        F_blk = block_diagonal(F_list)
+        E_blk = block_diagonal(E_list)
 
         Phi_mat = cp.hstack([cp.vstack([Phi_xx_mat, Phi_ux_mat]), cp.vstack([Phi_xy_mat, Phi_uy_mat])])
 
@@ -108,15 +108,15 @@ class cvxpy_OF_SLS(OCP_OF):
         for k in range(N):
             constraints += [x[:, k + 1] == A_list[k] @ x[:, k] + B_list[k] @ u[:, k]]
 
-        A_blk = SLS.convert_list_to_blk_matrix(A_list)
-        B_blk = SLS.convert_list_to_blk_matrix(B_list)
-        C_blk = SLS.convert_list_to_blk_matrix(C_list)
+        A_blk = block_diagonal(A_list)
+        B_blk = block_diagonal(B_list)
+        C_blk = block_diagonal(C_list)
 
         A_blk = block_diag(A_blk, np.zeros((nx, nx)))
         B_blk = block_diag(B_blk, np.zeros((nx, nu)))
         C_blk = block_diag(C_blk, np.zeros((ny, nx)))  # double check this dimension
 
-        Z_downshift = SLS.get_block_downshift_matrix(N + 1, nx)
+        Z_downshift = downshift(N + 1, nx)
         I_blk = np.eye(nx * (N + 1))
         Zeros_blk = np.zeros((nx * (N + 1), ny * (N + 1)))
 
@@ -243,10 +243,10 @@ class cvxpy_OF_SLS(OCP_OF):
         self.solution['Phi_uy'] = np.array([[
             self.Phi_uy[i][j].value for j in range(self.N + 1)] for i in range(self.N + 1)])
 
-        Phi_xx_mat = SLS.convert_tensor_to_matrix(self.solution['Phi_xx'])
-        Phi_ux_mat = SLS.convert_tensor_to_matrix(self.solution['Phi_ux'])
-        Phi_xy_mat = SLS.convert_tensor_to_matrix(self.solution['Phi_xy'])
-        Phi_uy_mat = SLS.convert_tensor_to_matrix(self.solution['Phi_uy'])
+        Phi_xx_mat = tensor_to_matrix(self.solution['Phi_xx'])
+        Phi_ux_mat = tensor_to_matrix(self.solution['Phi_ux'])
+        Phi_xy_mat = tensor_to_matrix(self.solution['Phi_xy'])
+        Phi_uy_mat = tensor_to_matrix(self.solution['Phi_uy'])
 
         A_list = self.A_list
         B_list = self.B_list
@@ -255,16 +255,16 @@ class cvxpy_OF_SLS(OCP_OF):
         E_list = self.E_list
         F_list = self.F_list
 
-        A_blk = SLS.convert_list_to_blk_matrix(A_list)
-        B_blk = SLS.convert_list_to_blk_matrix(B_list)
-        C_blk = SLS.convert_list_to_blk_matrix(C_list)
+        A_blk = block_diagonal(A_list)
+        B_blk = block_diagonal(B_list)
+        C_blk = block_diagonal(C_list)
 
         A_blk = block_diag(A_blk, np.zeros((nx, nx)))
         B_blk = block_diag(B_blk, np.zeros((nx, nu)))
         C_blk = block_diag(C_blk, np.zeros((ny, nx)))  # double check this dimension
 
-        E_blk = SLS.convert_list_to_blk_matrix(E_list)
-        F_blk = SLS.convert_list_to_blk_matrix(F_list)
+        E_blk = block_diagonal(E_list)
+        F_blk = block_diagonal(F_list)
 
 
         self.solution['Phi_xx_mat'] = Phi_xx_mat
@@ -297,10 +297,10 @@ class cvxpy_OF_SLS(OCP_OF):
         Phi_xy_mat_F = Phi_xy_mat @ F_blk
         Phi_uy_mat_F = Phi_uy_mat @ F_blk
 
-        Phi_xx_E = SLS.convert_matrix_to_tensor(Phi_xx_mat_E, N + 1, nx, nx)
-        Phi_ux_E = SLS.convert_matrix_to_tensor(Phi_ux_mat_E, N + 1, nu, nx)
-        Phi_xy_F = SLS.convert_matrix_to_tensor(Phi_xy_mat_F, N + 1, nx, ny)
-        Phi_uy_F = SLS.convert_matrix_to_tensor(Phi_uy_mat_F, N + 1, nu, ny)
+        Phi_xx_E = matrix_to_tensor(Phi_xx_mat_E, N + 1, nx, nx)
+        Phi_ux_E = matrix_to_tensor(Phi_ux_mat_E, N + 1, nu, nx)
+        Phi_xy_F = matrix_to_tensor(Phi_xy_mat_F, N + 1, nx, ny)
+        Phi_uy_F = matrix_to_tensor(Phi_uy_mat_F, N + 1, nu, ny)
         # calculate the backoff
         for jj in range(N + 1):
             for kk in range(jj, N):

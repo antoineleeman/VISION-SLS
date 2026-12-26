@@ -1,6 +1,7 @@
 """Options that the figure scripts share."""
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,3 +23,8 @@ def save(figure: Any, path: str | Path, pdf: bool = False, **options: Any) -> No
 def letter(ax: Any, name: str, x: float, y: float, color: str) -> None:
     """The letter of a panel, such as (a), at a position in the axes from 0 to 1. Needs LaTeX, as the figures of the paper."""
     ax.text(x, y, rf"\textbf{{({name})}}", transform=ax.transAxes, fontsize=40, color=color, va="top", ha="left")
+
+
+def add_time(figure: Any) -> None:
+    """The date and time at the bottom right."""
+    figure.text(0.99, 0.01, f"Generated on: {datetime.now():%Y-%m-%d %H:%M:%S}", ha="right", fontsize=8)

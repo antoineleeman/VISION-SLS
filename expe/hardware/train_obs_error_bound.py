@@ -14,23 +14,22 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from omegaconf import OmegaConf
+import yaml
 
 from vision_sls.perception.fit_bound import SOLVERS, PolynomialBound, fit_bound
-from vision_sls.perception_utils.networks import SupervisedDinoObservability
+from vision_sls.perception.networks import HeadSettings, MeasurementHead
+from vision_sls.training.datasets import load_tensors
 
 HERE = Path(__file__).resolve().parent
 
 
 def measurement_errors() -> tuple[np.ndarray, np.ndarray]:
     """Poses [n, 3] and the errors of the three measurements at each, [n, 3]."""
-    params = OmegaConf.load(HERE / "config/learn_model_error_observability.yaml")
-    poses, features = torch.load(HERE / params.dataset.load_filename, map_location="cpu")
-    network = SupervisedDinoObservability(params.model)
-    network.load_state_dict(torch.load(HERE / params.train.load_ckpt, map_location="cpu"))
+    settings = yaml.safe_load((HERE / "config/learn_model_error_observability.yaml").read_text())
+    poses, features = load_tensors(HERE / settings["dataset"]["load_filename"])
+    head = MeasurementHead(HeadSettings.select(settings["model"])).load(HERE / settings["train"]["load_ckpt"])
     with torch.no_grad():
-        C = network.C / network.C.norm(dim=1, keepdim=True)
-        return poses.numpy(), (network(features.float()) - poses.float() @ C.T).abs().numpy()
+        return poses.numpy(), (head(features.float()) - poses.float() @ head.measurement_matrix().T).abs().numpy()
 
 
 def draw(bound: PolynomialBound, poses: np.ndarray, path: Path) -> None:

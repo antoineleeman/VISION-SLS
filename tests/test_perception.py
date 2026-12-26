@@ -8,14 +8,13 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
-DotMap = pytest.importorskip("dotmap").DotMap
 
 from vision_sls.dyn.turtlebot_of import Turtlebot_OF  # noqa: E402
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF  # noqa: E402
 from vision_sls.experiments import components  # noqa: E402
 from vision_sls.experiments.scenarios import PARKING_OFFSET  # noqa: E402
 from vision_sls.perception.bounds import QuadrotorNoiseBound  # noqa: E402
-from vision_sls.perception_utils import networks  # noqa: E402
+from vision_sls.perception.networks import HeadSettings, MeasurementHead  # noqa: E402
 
 EXPE = Path(__file__).parents[1] / "expe"
 CAR_IMAGES = "parking_lot/data/unicycle_10000_512small_03width_background4_075w_3pi4_op097_dino_1536_states_large_val.pt"
@@ -29,9 +28,9 @@ def test_car_network_stays_within_its_noise_bound(monkeypatch):
     """On 5000 images that the network was not trained on. The bound was fitted to hold for 97% of the images, for the
     largest component of the error."""
     pytest.importorskip("torchvision")
-    from vision_sls.perception import dino
+    from vision_sls.perception import dino, dinov2
 
-    monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: torch.nn.ModuleDict({"patch_embed": torch.nn.Identity()}))
+    monkeypatch.setattr(dinov2, "load_dino_v2_model", lambda size: torch.nn.ModuleDict({"patch_embed": torch.nn.Identity()}))
     m, (poses, features) = Unicycle_OF(), load(CAR_IMAGES)
     perception = dino.DinoPerception.parking_lot(EXPE / "parking_lot", m.C, PARKING_OFFSET, device="cpu")
     with torch.no_grad():
@@ -58,9 +57,8 @@ def test_replayed_errors_are_those_of_the_original_images(monkeypatch):
 @pytest.mark.parametrize("checkpoint", ["turtlebot_train.pt", "turtlebot_val.pt"])
 def test_turtlebot_network_stays_within_the_assumed_noise(checkpoint):
     """On the images of the hardware experiment; most of them were used for training."""
-    weights, (poses, features) = load(f"hardware/checkpoints/{checkpoint}"), load("hardware/dataset/data.pt")
-    network = networks.SupervisedDinoObservability(DotMap(z_dim=1024, y_red_dim=3, x_dim=3))
-    network.load_state_dict(weights)
+    poses, features = load("hardware/dataset/data.pt")
+    network = MeasurementHead(HeadSettings(z_dim=1024, y_red_dim=3, x_dim=3)).load(EXPE / "hardware/checkpoints" / checkpoint)
     m = Turtlebot_OF()
     with torch.no_grad():
         error = network(features).numpy() - poses.numpy() @ m.C[:, :3].T

@@ -4,7 +4,7 @@ from matplotlib.patches import Polygon as MatplotlibPolygon
 from matplotlib.patches import Rectangle as MatplotlibRectangle
 
 from vision_sls.dyn.LTI import LTI
-from vision_sls.util.minkowski_sum_ellipsoids import minkowski_sum_ellipsoids
+from vision_sls.geometry import minkowski_sum_ellipsoids
 
 
 class DoubleIntegrator(LTI):

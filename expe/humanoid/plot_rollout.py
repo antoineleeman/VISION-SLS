@@ -3,7 +3,7 @@ import os
 import numpy as np
 from matplotlib import pyplot as plt
 
-from vision_sls.util.figures import parser_for, save
+from vision_sls.plotting.figures import parser_for, save
 
 base_path = os.path.dirname(__file__)
 device = 'cpu' 

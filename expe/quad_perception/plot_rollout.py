@@ -4,7 +4,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from vision_sls.experiments.scenarios import SCENARIOS
-from vision_sls.util.figures import parser_for, save
+from vision_sls.plotting.figures import parser_for, save
 
 parser = parser_for("States of the quadrotor over time, from the plan and rollouts in data")
 parser.add_argument("--index", type=int, default=0, help="start and goal")

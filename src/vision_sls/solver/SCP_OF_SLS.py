@@ -16,10 +16,10 @@ from vision_sls.solver.nlp_multi_goal import NLP as NLP_multi
 from vision_sls.solver.ocp import Obstacles
 from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.results import SCPSolution, Status
+from vision_sls.solver.table import IterationTable
 from vision_sls.solver.tube import TubeError, TubeSolver
 from vision_sls.solver.tube_cost import TubeCostModel
 from vision_sls.solver.validation import check_obstacles, check_problem, check_task
-from vision_sls.util.table import IterationTable
 
 
 class SCP_OF_SLS(OCP_OF):

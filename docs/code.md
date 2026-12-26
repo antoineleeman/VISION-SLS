@@ -58,10 +58,13 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` and `RobustCBFPolicy` (baselines) | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images, `hallway` has the LiDAR of the F1/10 car | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
+| `training` | the training of the perception networks: settings (`config.py`), datasets, losses, the loop (`loop.py`), and networks that learn latent dynamics from images | the solver, simulators |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
 | `experiments` | the problems of the paper (`scenarios.py`), the registry of components (`components.py`), the runner, sweeps and run records | |
 
-`perception_utils` (networks, datasets and training) and `util` (plots, checks and geometry) are not redesigned yet.
+Three smaller parts have what several others share: `geometry` (Minkowski sums, rotations), `plotting` (what the figures have in common; the scripts of the figures are in `expe`) and `settings` (YAML files in which an unknown or repeated setting is an error).
+
+`expe/hardware/train_observability.py` shows how to train a perception network for another robot: choose or add its layers in `ARCHITECTURES` of `perception/networks.py`, describe the data and the optimizer in a settings file such as `expe/hardware/config/learn_model.yaml`, and pass a loss to `train_network`. A loss is any function of the network and a batch.
 
 To add a simulator, perception or controller, write a class that follows its interface and register it in `experiments/components.py`; a scenario names the defaults of its rollouts.
 

@@ -28,22 +28,14 @@ from typing import Any
 
 import yaml
 
+from vision_sls.settings import number, read_yaml
+
 VARIANTS: dict[str, dict[str, Any]] = {
     "ours": {},
     "CE": {"certainty_equivalent": True},
     "nonrobust": {"non_robust": True},
     "nonrobust-CE": {"non_robust": True, "certainty_equivalent": True},  # and gathers no information
 }
-
-
-class UniqueKeys(yaml.SafeLoader):
-    """YAML, but a setting that is given twice is an error, and not the last one."""
-
-    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
-        keys = [self.construct_object(key, deep=True) for key, _ in node.value]
-        if twice := {str(key) for key in keys if keys.count(key) > 1}:
-            raise ValueError(f"line {node.start_mark.line + 1}: {', '.join(sorted(twice))} is given twice")
-        return super().construct_mapping(node, deep)
 
 
 @dataclass(frozen=True)
@@ -81,8 +73,7 @@ class ExperimentConfig:
     @classmethod
     def load(cls, path: str | Path) -> "ExperimentConfig":
         """Read an experiment file (.yaml, .yml), or the configuration in the record of an earlier run (.json)."""
-        text = Path(path).read_text()
-        data = yaml.load(text, Loader=UniqueKeys) if Path(path).suffix in (".yaml", ".yml") else json.loads(text)
+        data = read_yaml(path) if Path(path).suffix in (".yaml", ".yml") else json.loads(Path(path).read_text())
         if not isinstance(data, Mapping):
             raise ValueError(f"{path}: expected a mapping of settings")
         return cls.from_mapping(data.get("config", data))
@@ -125,13 +116,3 @@ SECTIONS: dict[str, dict[str, str]] = {
     "rollouts": {"count": "rollouts", "seed": "seed", "controller": "controller", "simulator": "simulator",
                  "perception": "perception", "disturbance": "disturbance", "true_model": "true_model"},
 }
-
-
-def number(value: Any) -> Any:
-    """A string that reads as a number becomes one; anything else stays as it is."""
-    if isinstance(value, str):
-        try:
-            return float(value) if any(c in value for c in ".eE") else int(value)
-        except ValueError:
-            return value
-    return value

@@ -26,12 +26,12 @@ matplotlib.use("Agg")
 @pytest.fixture
 def backbone(monkeypatch):
     """Renders without a window, and takes the class tokens from a function of the state in place of DINOv2."""
-    for package in ("torch", "torchvision", "dotmap"):
+    for package in ("torch", "torchvision"):
         pytest.importorskip(package)
     bullet = pytest.importorskip("pybullet")
     import torch
 
-    from vision_sls.perception import dino
+    from vision_sls.perception import dino, dinov2
     from vision_sls.simulation import pybullet_scenes
 
     monkeypatch.setattr(bullet, "GUI", bullet.DIRECT)
@@ -55,7 +55,7 @@ def backbone(monkeypatch):
                 return {"x_norm_clstoken": token(states.pop(0))[None]}
 
         monkeypatch.setattr(getattr(pybullet_scenes, camera), "__call__", observe)
-        monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: Backbone())
+        monkeypatch.setattr(dinov2, "load_dino_v2_model", lambda size: Backbone())
 
     return install
 

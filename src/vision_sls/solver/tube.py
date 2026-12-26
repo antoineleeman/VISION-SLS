@@ -6,8 +6,8 @@ from typing import Any, Protocol
 import numpy as np
 from scipy.linalg import block_diag
 
+from vision_sls.solver.blocks import downshift, horizon_matrix, matrix_to_tensor, tensor_to_matrix
 from vision_sls.solver.parallel_riccati import contiguous, generate_observer_Phi, generate_state_Phi
-from vision_sls.util.SLS import SLS
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,7 @@ class SystemResponse:
         return {"Phi_xx": self.xx, "Phi_ux": self.ux, "Phi_xy": self.xy, "Phi_uy": self.uy}
 
     def matrices(self) -> dict[str, np.ndarray]:
-        return {f"{name}_mat": SLS.convert_tensor_to_matrix(tensor) for name, tensor in self.tensors().items()}
+        return {f"{name}_mat": tensor_to_matrix(tensor) for name, tensor in self.tensors().items()}
 
 
 class TubeError(ArithmeticError):
@@ -115,15 +115,14 @@ def combine(system: LinearSystem, Phi_x: np.ndarray, Phi_u: np.ndarray, Phi_xo: 
             Phi_yo: np.ndarray) -> SystemResponse:
     """Output-feedback response from the state-feedback response (Phi_x, Phi_u) and the observer one (Phi_xo, Phi_yo)."""
     N, nx, nu, ny = system.N, system.nx, system.nu, system.ny
-    A_blk = block_diag(SLS.convert_list_to_blk_matrix(system.A), np.zeros((nx, nx)))
-    I_ZA = np.eye(nx * (N + 1)) - SLS.get_block_downshift_matrix(N + 1, nx) @ A_blk
+    I_ZA = np.eye(nx * (N + 1)) - downshift(N + 1, nx) @ horizon_matrix(system.A)
 
-    X, U, Xo, Yo = map(SLS.convert_tensor_to_matrix, (Phi_x, Phi_u, Phi_xo, Phi_yo))
+    X, U, Xo, Yo = map(tensor_to_matrix, (Phi_x, Phi_u, Phi_xo, Phi_yo))
     return SystemResponse(
-        xx=SLS.convert_matrix_to_tensor(X + Xo - X @ I_ZA @ Xo, N + 1, nx, nx),
-        ux=SLS.convert_matrix_to_tensor(U - U @ I_ZA @ Xo, N + 1, nu, nx),
-        xy=SLS.convert_matrix_to_tensor(Yo - X @ I_ZA @ Yo, N + 1, nx, ny),
-        uy=SLS.convert_matrix_to_tensor(-U @ I_ZA @ Yo, N + 1, nu, ny),
+        xx=matrix_to_tensor(X + Xo - X @ I_ZA @ Xo, N + 1, nx, nx),
+        ux=matrix_to_tensor(U - U @ I_ZA @ Xo, N + 1, nu, nx),
+        xy=matrix_to_tensor(Yo - X @ I_ZA @ Yo, N + 1, nx, ny),
+        uy=matrix_to_tensor(-U @ I_ZA @ Yo, N + 1, nu, ny),
     )
 
 

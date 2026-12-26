@@ -11,6 +11,7 @@ from vision_sls.solver.ocp_of import OCP_OF
 from vision_sls.solver.parallel_riccati import generate_tightening
 from vision_sls.solver.qp import QP
 from vision_sls.solver.results import Status
+from vision_sls.solver.table import IterationTable
 from vision_sls.solver.tube import (
     LinearSystem,
     MosekTube,
@@ -21,7 +22,6 @@ from vision_sls.solver.tube import (
     TubeWeights,
     tube_cost,
 )
-from vision_sls.util.table import IterationTable
 
 
 class fast_OF_SLS(OCP_OF):

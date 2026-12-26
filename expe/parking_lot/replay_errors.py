@@ -13,18 +13,15 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import yaml
-from dotmap import DotMap
 from scipy.spatial import cKDTree
 
 from vision_sls.experiments.components import PERCEPTIONS
 from vision_sls.experiments.scenarios import PARKING_OFFSET
 from vision_sls.experiments.sweep import main
-from vision_sls.perception_utils.networks import SupervisedDinoObservabilityLargeUnicycle
+from vision_sls.perception.dino import PARKING_LOT, parking_lot_head
 
 DATA = Path(__file__).resolve().parent / "data"
 FEATURES = DATA / "unicycle_10000_512small_03width_background4_075w_3pi4_op097_dino_1536_states_large_val.pt"
-HEAD = DATA / "unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"
 
 
 def calibration() -> tuple[np.ndarray, torch.Tensor]:
@@ -37,9 +34,7 @@ def calibration() -> tuple[np.ndarray, torch.Tensor]:
 
 def errors(features: torch.Tensor, states: np.ndarray, C: np.ndarray) -> np.ndarray:
     """Of the measurements that the trained network makes from the features, [n, ny]."""
-    parameters = DotMap(yaml.safe_load((DATA / "learn_model_error_observability.yaml").read_text()))
-    head = SupervisedDinoObservabilityLargeUnicycle(parameters.model)
-    head.load_state_dict(torch.load(HEAD, map_location="cpu"))
+    head = parking_lot_head(DATA.parent, "cpu", DATA.parent / PARKING_LOT)
     with torch.no_grad():
         return head(features).numpy() - (states + PARKING_OFFSET) @ C.T
 

@@ -6,7 +6,7 @@ from matplotlib import pyplot as plt
 from PIL import Image
 
 from vision_sls.experiments.scenarios import SCENARIOS
-from vision_sls.util.figures import parser_for, save
+from vision_sls.plotting.figures import parser_for, save
 
 if __name__ == '__main__':
     parser = parser_for("Fig. 1 (c-e): the plan of the TurtleBot and its three runs")
