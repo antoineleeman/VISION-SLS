@@ -7,8 +7,8 @@ from matplotlib import pyplot as plt
 from PIL import Image
 
 from vision_sls.experiments.scenarios import SCENARIOS
-from vision_sls.util.figures import parser_for, save
-from vision_sls.util.plot_3d import plot_3d_obstacles, plot_3d_rollout
+from vision_sls.plotting.figures import parser_for, save
+from vision_sls.plotting.scene3d import plot_3d_obstacles, plot_3d_rollout
 
 args = parser_for("Fig. 5: the quadrotor and its baselines").parse_args()
 
@@ -69,18 +69,18 @@ y_max = max((py + hf[:, 1]).max(), (py0 + hi[:, 1]).max())
 z_min = min((pz - hf[:, 2]).min(), (pz0 - hi[:, 2]).min())
 z_max = max((pz + hf[:, 2]).max(), (pz0 + hi[:, 2]).max())
 
+x, y, z = (x_min, x_max), (y_min, y_max), (z_min, z_max)
 
 fig = plt.figure(figsize=(12, 6),layout='constrained')
 gs = gridspec.GridSpec(2, 4, figure=fig, width_ratios=[4, 1, 1, 1])
 
 ax = fig.add_subplot(gs[:, 0], projection='3d')
 
-obstalce_proxy = plot_3d_obstacles(obstacles, z_min, z_max, ax)
+obstalce_proxy = plot_3d_obstacles([obstacles[2], obstacles[4]], z, ax)  # those near the plans
 
-line_fast, tube_fast, line_rollout = plot_3d_rollout(X_fast, hf, "tab:green", "Optimal", x_min, x_max, y_min, y_max, z_min, z_max, ax, rollout_states)
-line_no_info_gather, tube_fast_no_info_gather, _ = plot_3d_rollout(X_fast_no_info_gather, hi, "tab:blue", "CE", x_min, x_max, y_min, y_max, z_min, z_max, ax)
-line_fast_unrobust, tube_fast_unrobust, line_rollout_unrobust = plot_3d_rollout(X_fast_unrobust, np.abs(backoff_fast_unrobust[:, :3]), "tab:orange", "Non-robust", 
-                                                            x_min, x_max, y_min, y_max, z_min, z_max, ax, rollout_states_unrobust)
+line_fast, tube_fast, line_rollout = plot_3d_rollout(X_fast, hf, "tab:green", "Optimal", x, y, z, ax, rollout_states, cost=3120)
+line_no_info_gather, tube_fast_no_info_gather, _ = plot_3d_rollout(X_fast_no_info_gather, hi, "tab:blue", "CE", x, y, z, ax, cost=3130)
+line_fast_unrobust, tube_fast_unrobust, line_rollout_unrobust = plot_3d_rollout(X_fast_unrobust, np.abs(backoff_fast_unrobust[:, :3]), "tab:orange", "Non-robust", x, y, z, ax, rollout_states_unrobust)
 ax.legend(handles=[line_fast, tube_fast, line_rollout, 
                    line_no_info_gather, tube_fast_no_info_gather, 
                    line_fast_unrobust, line_rollout_unrobust, 

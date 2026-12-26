@@ -97,7 +97,7 @@ class LightDark(Model):
         Returns:
             List of tubes (polygons)
         """
-        from vision_sls.util.minkowski_sum_ellipsoids import minkowski_sum_ellipsoids
+        from vision_sls.geometry import minkowski_sum_ellipsoids
         
         tubes = []
         for i in range(Phi_x.shape[1]):

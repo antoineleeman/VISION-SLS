@@ -3,7 +3,7 @@ import numpy as np
 
 from toy_models.double_integrator import DoubleIntegrator
 from vision_sls.dyn.LTI_OF import LTI_OF
-from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
+from vision_sls.geometry import minkowski_sum_polygons
 
 
 class DoubleIntegrator_OF(LTI_OF):

@@ -6,7 +6,7 @@ from matplotlib import pyplot as plt
 from matplotlib.patches import Patch, Rectangle
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
-from vision_sls.util.figures import parser_for, save
+from vision_sls.plotting.figures import parser_for, save
 
 parser = parser_for("Fig. 3 (c): light-dark, from data/light-dark.npz and data/rollout.npz")
 parser.add_argument("--errors", action="store_true", help="print how far the rollouts are from the plan")

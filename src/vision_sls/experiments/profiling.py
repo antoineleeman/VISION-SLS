@@ -103,7 +103,7 @@ def watch_loop(watch: Stopwatch, simulator: Any, policy: Any, perception: Any) -
     if hasattr(perception, "features"):
         watch.watch(perception, "measure", "trained head")
         watch.watch(perception, "features", "DINOv2")
-        watch.watch(perception, "preprocess", "image preprocessing")
+        watch.watch(perception.extractor, "preprocess", "image preprocessing")
     else:
         watch.watch(perception, "measure", "measurement")
 

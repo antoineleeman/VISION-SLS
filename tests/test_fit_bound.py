@@ -91,7 +91,7 @@ def test_saved_bound_is_the_one_of_the_planner(tmp_path):
 
 @pytest.mark.parametrize("script", ["parking_lot/train_error_bound.py", "hardware/train_obs_error_bound.py"])
 def test_scripts_run_on_the_stored_images(script, tmp_path):
-    pytest.importorskip("omegaconf")
+    pytest.importorskip("torch")
     path = ROOT / "expe" / script
     text = path.read_text().replace('HERE / f"checkpoints/', 'Path(OUTPUT) / f"')
     copy = tmp_path / "script.py"

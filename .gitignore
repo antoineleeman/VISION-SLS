@@ -28,3 +28,4 @@ expe/learned_cbf/data/
 expe/rendering/data/
 expe/hardware/checkpoints/turtlebot_error_bound*
 expe/rendering/checkpoints/
+expe/hardware/checkpoints/turtlebot_local_*

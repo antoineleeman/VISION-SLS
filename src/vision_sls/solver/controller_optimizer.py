@@ -4,8 +4,8 @@ import cvxpy as cp
 import numpy as np
 from scipy.linalg import block_diag
 
+from vision_sls.solver.blocks import downshift, horizon_matrix
 from vision_sls.solver.tube import TubeError
-from vision_sls.util.SLS import SLS
 
 
 def optimize_tube(m: Any, N: int, A_list: Any, B_list: Any, C_list: Any, E_list: Any, F_list: Any, 
@@ -68,17 +68,10 @@ def optimize_tube(m: Any, N: int, A_list: Any, B_list: Any, C_list: Any, E_list:
 
     constraints = []
     # Define the constraints
-    A_blk = SLS.convert_list_to_blk_matrix(A_list)
-    B_blk = SLS.convert_list_to_blk_matrix(B_list)
-    C_blk = SLS.convert_list_to_blk_matrix(C_list)
+    A_blk, B_blk, C_blk = map(horizon_matrix, (A_list, B_list, C_list))
 
-    # add a block at the end of A_blk
-    A_blk = block_diag(A_blk, np.zeros((nx, nx)))
-    B_blk = block_diag(B_blk, np.zeros((nx, nu)))
-    C_blk = block_diag(C_blk, np.zeros((ny, nx)))
-
-    Z_downshift = SLS.get_block_downshift_matrix(N + 1, nx)
-    Z_downshift_obs = SLS.get_block_downshift_matrix(N+1, ny)
+    Z_downshift = downshift(N + 1, nx)
+    Z_downshift_obs = downshift(N + 1, ny)
     I_blk = np.eye(nx * (N + 1))
 
     # system response matrix constraints

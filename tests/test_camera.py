@@ -3,6 +3,7 @@ place. The scenes render without a window, so that their images differ from thos
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -23,11 +24,10 @@ EXPE = Path(__file__).parents[1] / "expe"
 @pytest.fixture
 def dino(monkeypatch):
     """The perception module, with a backbone whose class token is the mean of each colour of the preprocessed image."""
-    for package in ("torchvision", "dotmap"):
-        pytest.importorskip(package)
+    pytest.importorskip("torchvision")
     import torch
 
-    from vision_sls.perception import dino
+    from vision_sls.perception import dino, dinov2
 
     class MeanColour(torch.nn.Module):
         def __init__(self):
@@ -38,7 +38,7 @@ def dino(monkeypatch):
             assert images.shape[1:] == (3, 224, 224)
             return {"x_norm_clstoken": images.mean(dim=(2, 3))}
 
-    monkeypatch.setattr(dino, "load_dino_v2_model", lambda size: MeanColour())
+    monkeypatch.setattr(dinov2, "load_dino_v2_model", lambda size: MeanColour())
     return dino
 
 
@@ -58,6 +58,17 @@ def test_measurement_of_an_image(dino):
     assert perception.statistics()["avg_inference_time"] > 0
 
 
+def test_profiler_times_each_part_of_the_perception(dino):
+    from vision_sls.experiments.profiling import Stopwatch, watch_loop
+
+    m, watch = LightDark_OF(), Stopwatch()
+    simulator, perception = ModelSimulator(m, lambda state: np.zeros((8, 8, 3), np.uint8)), dino.DinoPerception(colour, "vitl14", "cpu")
+    watch_loop(watch, simulator, SimpleNamespace(act=None), perception)
+    perception.measure(simulator.observe(np.zeros((2, m.nx))), np.zeros((2, 3)))
+    assert {part: calls for part, (_, calls) in watch.times.items()} == {
+        "rendering": 1, "trained head": 1, "DINOv2": 2, "image preprocessing": 2}
+
+
 def test_the_record_names_what_the_perception_depends_on(dino, monkeypatch, tmp_path):
     monkeypatch.setattr(dino.torch.hub, "get_dir", lambda: str(tmp_path))
     head = tmp_path / "head.pt"
@@ -70,17 +81,20 @@ def test_the_record_names_what_the_perception_depends_on(dino, monkeypatch, tmp_
 
 
 @pytest.mark.parametrize("size", ["vitl14", "vitg14"])
-def test_the_version_of_dinov2_is_fixed(dino, monkeypatch, size):
-    from vision_sls.perception_utils import eval_dino
+def test_the_version_of_dinov2_is_fixed(monkeypatch, size):
+    pytest.importorskip("torchvision")
+    import torch
+
+    from vision_sls.perception import dinov2
 
     asked = []
-    network = dino.torch.nn.ModuleDict({"patch_embed": dino.torch.nn.Identity()})
-    monkeypatch.setattr(eval_dino.torch.hub, "load", lambda *names, **options: asked.append(names) or network)
-    eval_dino.load_dino_v2_model(size)
+    network = torch.nn.ModuleDict({"patch_embed": torch.nn.Identity()})
+    monkeypatch.setattr(torch.hub, "load", lambda *names, **options: asked.append(names) or network)
+    dinov2.load_dino_v2_model(size)
     (repository, name), = asked
     assert name == f"dinov2_{size}" and re.fullmatch(r"facebookresearch/dinov2:[0-9a-f]{40}", repository)
     with pytest.raises(ValueError, match="vitg14"):
-        eval_dino.load_dino_v2_model("vits14")
+        dinov2.load_dino_v2_model("vits14")
 
 
 def test_closed_loop_through_images(dino):

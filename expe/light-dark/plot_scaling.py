@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib import pyplot as plt
 
-from vision_sls.util.figures import parser_for, save
+from vision_sls.plotting.figures import parser_for, save
 
 plt.rcParams.update({
     "text.usetex": True,

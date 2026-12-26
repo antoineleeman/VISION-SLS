@@ -5,7 +5,7 @@ import numpy as np
 
 from vision_sls.dyn.light_dark import LightDark
 from vision_sls.dyn.model import Vector
-from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
+from vision_sls.geometry import minkowski_sum_polygons
 
 
 class LightDark_OF(LightDark):

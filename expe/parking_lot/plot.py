@@ -8,7 +8,7 @@ from matplotlib.patches import Circle, Patch
 from PIL import Image
 
 from vision_sls.experiments.scenarios import SCENARIOS
-from vision_sls.util.figures import letter, parser_for, save
+from vision_sls.plotting.figures import letter, parser_for, save
 
 parser = parser_for("Fig. 4: the 4D car and its baselines, from the plans and rollouts in data")
 parser.add_argument("--letters", action="store_true", help="letters (a) and (b) in the first two panels too")

@@ -12,11 +12,9 @@ from typing import Any
 import numpy as np
 import torch
 import yaml
-from dotmap import DotMap
 
-from vision_sls.perception_utils import networks
-from vision_sls.perception_utils.eval_dino import get_dino_v2_preprocess, load_dino_v2_model, patch_embed_forward
-from vision_sls.perception_utils.utils import dcn
+from vision_sls.perception.dinov2 import FeatureExtractor
+from vision_sls.perception.networks import HeadSettings, MeasurementHead
 
 PARKING_LOT = "data/unicycle_checkpoint_observability_ft_075w_3pi4_097_300000_post.pt"  # the trained heads, in the assets
 QUADROTOR = "data/quad10d_checkpoint_observability_ft_2000000_snowdensev4.pt"
@@ -44,19 +42,13 @@ class DinoPerception:
         :param bias: subtracted from the output, where the network was trained in shifted coordinates
         :param files: that the head was loaded from, for the record of a run
         """
-        from torchvision import transforms
-
         self.head, self.device, self.bias = head, device, bias
         self.backbone, self.files = f"dinov2_{backbone}", list(files)
-        self.preprocess, self.to_image = get_dino_v2_preprocess(), transforms.ToPILImage()
-        self.dino = load_dino_v2_model(backbone).to(device)
-        self.dino.patch_embed.forward = patch_embed_forward.__get__(self.dino.patch_embed)
+        self.extractor = FeatureExtractor(backbone, device)
         self.inference_times: list[float] = []
 
     def features(self, images: torch.Tensor) -> torch.Tensor:
-        batch = torch.stack([self.preprocess(self.to_image(image.permute(2, 0, 1))) for image in images], dim=0)
-        with torch.no_grad():
-            return self.dino.forward_features(batch.to(self.device))["x_norm_clstoken"].detach().cpu()
+        return self.extractor(images)
 
     def measure(self, observations: Sequence[np.ndarray], noise: np.ndarray) -> np.ndarray:
         """:param observations: RGB images, [height, width, 3] of uint8"""
@@ -65,7 +57,7 @@ class DinoPerception:
             images = np.array(observations[first:first + self.batch_size])
             start = time.perf_counter()
             descriptors = self.features(torch.from_numpy(images).to(self.device))
-            measurements.append(dcn(self.head(descriptors.to(self.device))) - self.bias)
+            measurements.append(self.head(descriptors.to(self.device)).detach().cpu().numpy() - self.bias)
             self.inference_times += [(time.perf_counter() - start) / len(images)] * len(images)
         return np.concatenate(measurements)
 
@@ -95,20 +87,18 @@ class DinoPerception:
         return {"avg_inference_time": float(np.mean(self.inference_times))} if self.inference_times else {}
 
 
-def _parameters(assets: Path) -> DotMap:
-    return DotMap(yaml.safe_load((assets / "data/learn_model_error_observability.yaml").read_text()))
+def _head(assets: Path, architecture: str) -> MeasurementHead:
+    settings = yaml.safe_load((assets / "data/learn_model_error_observability.yaml").read_text())
+    return MeasurementHead(HeadSettings.select(settings["model"]), architecture)
 
 
-def parking_lot_head(assets: Path, device: str, file: Path) -> torch.nn.Module:
-    head = networks.SupervisedDinoObservabilityLargeUnicycle(_parameters(assets).model).to(device)
-    head.load_state_dict(torch.load(file, map_location=device))
-    return head
+def parking_lot_head(assets: Path, device: str, file: Path) -> MeasurementHead:
+    return _head(assets, "parking-lot").load(file, device)
 
 
-def quadrotor_head(assets: Path, device: str, file: Path) -> torch.nn.Module:
+def quadrotor_head(assets: Path, device: str, file: Path) -> MeasurementHead:
     """Its measurement matrix is pruned below 0.05, as when its bound was fitted."""
-    head = networks.SupervisedDinoObservabilityLarge(_parameters(assets).model).to(device)
-    checkpoint = torch.load(file, map_location=device)
-    checkpoint["C"][checkpoint["C"].abs() <= 5e-2] = 0.0
-    head.load_state_dict(checkpoint)
+    head = _head(assets, "quadrotor").load(file, device)
+    with torch.no_grad():
+        head.C[head.C.abs() <= 5e-2] = 0.0
     return head

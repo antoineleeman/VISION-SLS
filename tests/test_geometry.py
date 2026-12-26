@@ -1,13 +1,17 @@
-"""Minkowski sums of the tubes and the vectorisations of SLS."""
+"""Minkowski sums of the tubes, and rotations."""
 
 import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
 from shapely.geometry import Point, Polygon
 
-from vision_sls.util.minkowski_sum_ellipsoids import minkowski_sum_ellipsoids
-from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
-from vision_sls.util.SLS import SLS
-
-RNG = np.random.default_rng(0)
+from vision_sls.geometry import (
+    ellipse,
+    minkowski_sum_ellipsoids,
+    minkowski_sum_polygons,
+    quaternion_to_euler,
+    rectangle_corners,
+)
 
 
 def test_minkowski_sum_of_overlapping_squares():
@@ -49,30 +53,29 @@ def test_degenerate_ellipsoids_are_segments_or_points():
     assert not result.contains(Point(3.9, 2.9))  # the corner is rounded
 
 
-def test_state_input_vectorization_round_trip():
-    N, nx, nu = 3, 5, 2
-    mat_x, mat_u = RNG.random((nx, N + 1)), RNG.random((nu, N))
-    res_x, res_u = SLS.vector_to_state_input_matrix(SLS.state_input_matrix_to_vector(mat_x, mat_u), N, nx, nu)
-    np.testing.assert_array_equal(res_x, mat_x)
-    np.testing.assert_array_equal(res_u, mat_u)
+def test_minkowski_sum_of_a_polygon_that_is_not_convex():
+    corner = Polygon([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)])  # an L
+    square = [(0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5)]
+    total = minkowski_sum_polygons(corner, square)
+    assert total.area == pytest.approx(2.5**2 - 1), "its notch stays"
 
 
-def test_tensor3_vectorization_round_trip():
-    tensor = RNG.random((3, 2, 4))
-    np.testing.assert_array_equal(SLS.vector_to_tensor3(SLS.tensor3_to_vector(tensor), tensor.shape), tensor)
+def test_ellipse_of_a_ball_with_more_dimensions():
+    """The shadow of a ball: with an orthonormal basis Q, A Q x is the ellipse of A."""
+    A = np.array([[2.0, 0.3], [0.0, 0.5]])
+    basis = np.linalg.qr(np.random.default_rng(0).normal(size=(4, 2)))[0].T
+    flat, shadow = ellipse(A, 400), ellipse(A @ basis, 400)
+    assert flat.symmetric_difference(shadow).area < 1e-3 * flat.area
+    with pytest.raises(ValueError, match="shape"):
+        ellipse(np.eye(3))
 
 
-def test_matrix_vectorization_round_trip():
-    mat = RNG.random((5, 3))
-    np.testing.assert_array_equal(SLS.vector_to_matrix(SLS.matrix_to_vector(mat), 5, 3), mat)
+def test_corners_of_a_rectangle():
+    np.testing.assert_allclose(rectangle_corners((3, 4), 2, 1.5), [[1, 2.5], [5, 2.5], [5, 5.5], [1, 5.5]])
 
 
-def test_block_matrices_of_a_horizon():
-    N, n = 3, 2
-    blocks = [RNG.random((n, n)) for _ in range(N)]
-    blk = SLS.convert_list_to_blk_matrix(blocks)
-    assert blk.shape == (N * n, N * n)
-    for k, block in enumerate(blocks):
-        np.testing.assert_array_equal(blk[k * n:(k + 1) * n, k * n:(k + 1) * n], block)
-    Z = SLS.get_block_downshift_matrix(N + 1, n)
-    np.testing.assert_array_equal(Z, np.kron(np.eye(N + 1, k=-1), np.eye(n)))
+def test_euler_angles_of_a_quaternion():
+    for x, y, z, w in Rotation.random(20, random_state=0).as_quat():
+        np.testing.assert_allclose(quaternion_to_euler((w, x, y, z)), Rotation.from_quat([x, y, z, w]).as_euler("xyz"), atol=1e-9)
+    straight_up = np.sqrt(0.5) * np.array([1 + 1e-15, 0, 1 + 1e-15, 0])  # rounded to slightly more than 90 degrees
+    assert quaternion_to_euler(straight_up)[1] == pytest.approx(np.pi / 2)
