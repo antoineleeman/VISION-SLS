@@ -64,14 +64,6 @@ if __name__ == '__main__':
         else:
             ax.plot(actual_traj[0,:], actual_traj[1,:], 'b--', linewidth=2.5)
 
-        for i in range(scp_solution['nominal_traj'].shape[1]):
-            backoff_fast_sls = scp_solution['backoff_x'][i, :]
-            if abs(X_fast[0,i] - actual_traj[0,i]) > backoff_fast_sls[0] or \
-                abs(X_fast[1,i] - actual_traj[1,i]) > backoff_fast_sls[1]:
-                print("out of tube: ", i)
-                print(abs(X_fast[0,i] - actual_traj[0,i]), " ", backoff_fast_sls[0])
-                print(abs(X_fast[1,i] - actual_traj[1,i]), " ", backoff_fast_sls[1])
-
     ax.legend()
 
     if args.title:
