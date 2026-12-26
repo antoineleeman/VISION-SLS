@@ -3,7 +3,7 @@
     python measure_scaling.py                        # half an hour or more, needs a MOSEK licence
     python measure_scaling.py --horizons 20 --tubes riccati
 
-Writes data/scaling.json after every solve and keeps what is there for other horizons. plot_scaling.py draws it. Times depend
+Writes data/scaling.json after every solve and keeps what is there for other horizons. plot.py --measured draws it. Times depend
 on the computer: do nothing else on it meanwhile.
 """
 
