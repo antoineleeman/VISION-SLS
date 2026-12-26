@@ -14,8 +14,6 @@ clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 
 ## What you can reproduce
 
-The [table in the README](../README.md#reproduction-status) lists every number of the paper with what we measured.
-
 **On any computer.** These results do not depend on images of the paper's computer:
 
 | Result | Paper | Here |
