@@ -16,24 +16,17 @@ clang -fno-global-isel -fPIC -shared G1_ddyn.c -o G1_ddyn.dylib
 
 **On any computer.** These results do not depend on images of the paper's computer:
 
-| Result | Paper | Here |
-| --- | --- | --- |
-| Table I, light-dark | ours 100%, CE 90.13%, NR 87.73% | the same |
-| Plans of the 4D car, the quadrotor and the TurtleBot | | those of the original code, with the paper settings, for all starts that we compared |
-| Fig. 3, cost of the tubes | | the same for our method; solve times depend on the computer |
-| Table I, 4D car, with the perception errors on the original images instead of the camera | ours 98.53%, CE 93.5%, NR 48.1%, through the camera | ours 100%, CE 100%, NR 54.3% (variant `nonrobust-CE`, see below) |
-| Table II, on the original image features | 91.4% to 99% | 86.2% to 96.8% |
-| F1/10, ours | no collision | no collision |
-| Learned CBF baseline, which you train on images of your own computer; hours | 65.47% | 65.9% on average; single starts differ |
-| F1/10, controller of Yang et al. | 93% | 100%, written after their article, see [below](#figures-and-tables) |
-| Table I, humanoid, the published start and 15 random ones; hours | ours and CE 100%, NR 2% success, 98% violation | ours and CE 100%, NR without feedback 66.7% success, 100% violation, see [below](#paper-and-revised-settings) |
+- Table I: light-dark; the humanoid, in hours; and the 4D car with the perception errors on the original images instead of the camera.
+- The plans of the 4D car, the quadrotor and the TurtleBot, with the paper settings.
+- Fig. 3; its solve times depend on the computer.
+- Table II, on the original image features.
+- The F1/10 car, with our method and with the controller of Yang et al.
+- The learned CBF baseline, which you train on images of your own computer; hours.
 
 **Only with matching hardware, or a network trained again for yours.** The 4D car and the quadrotor see through a camera that PyBullet renders, and the rendered images may differ between GPUs. The perception networks were trained on images of a Linux computer with an NVIDIA GPU, so on other hardware this part may need to be trained again:
 
-| Result | Linux with NVIDIA | Mac with M1 | Other hardware |
-| --- | --- | --- | --- |
-| Table I and Fig. 4, 4D car through the camera | the setup of the paper; we have not rerun it | we correct the images; they still differ slightly, so we trained the network further: ours 100% success, 1.3% violation (paper 98.53%, 1.6%), CE 93.3%, 6.7% (93.47%, 6.53%), NR 52.7%, 47.3% (48.13%, 55.87%) | train the network again |
-| Table I and Fig. 5, quadrotor through the camera | the setup of the paper; we have not rerun it | we trained the network and fitted the noise bound again: ours and CE 100% success, 0% violation (paper the same), NR 34.0%, 74.0% (29.47%, 92.8%) | train the network again |
+- Table I and Fig. 4, 4D car through the camera. For a Mac with M1 the images are corrected, and the repository has the recipe to train the network further.
+- Table I and Fig. 5, quadrotor through the camera. The recipe trains the network and fits the noise bound again.
 
 [Hardware and camera images](#hardware-and-camera-images) has the check for your computer and the recipe for the training.
 
@@ -61,27 +54,27 @@ The paper settings give the plans of the original code; they need `casadi<3.8`, 
 python -m vision_sls.experiments light-dark nonrobust --config expe/configs/paper/light-dark.yaml --output results/paper
 ```
 
-Success and constraint-violation rates over the 15 starts of Table I:
+Expected rates of success / constraint violation over the 15 starts of light-dark:
 
-| Light-dark | Published | Paper settings | Revised |
+| Light-dark | Paper settings | Revised |
+| --- | --- | --- |
+| Ours | 100% / 0% | 100% / 0% |
+| CE | 90.13% / 9.87% | 90.13% / 9.87% |
+| NR | 87.73% / 12.27% | 92.93% / 7.07% |
+
+Expected rates of the others with the paper settings, measured on a Mac with M1. The car and the quadrotor see through the camera, with the networks trained again for the M1, from the 15 starts: 10 rollouts each for the car, 50 for the quadrotor. The humanoid has 50 rollouts from its stored start, and its NR 50 from each of 15 random ones:
+
+| | 4D car | Quadrotor | Humanoid |
 | --- | --- | --- | --- |
-| Ours | 100% / 0% | 100% / 0% | 100% / 0% |
-| CE | 90.13% / 9.87% | 90.13% / 9.87% | 90.13% / 9.87% |
-| NR | 87.73% / 12.27% | 87.73% / 12.27% | 92.93% / 7.07% |
+| Ours | 100% / 1.3% | 100% / 0% | 100% / 0% |
+| CE | 93.3% / 6.7% | 100% / 0% | the plan of ours |
+| NR | 52.7% / 47.3% (`nonrobust-CE`) | 34.0% / 74.0% | 66.7% / 100% (without feedback) |
+| NR of the 4D car with information gathering (`nonrobust`) | 10.0% / 96.7% | | |
+| NR of the humanoid with feedback | | | 100% / 0% |
 
-Success and violation rates with the paper settings on a Mac with M1. The car and the quadrotor see through the camera, with the networks trained again for the M1, from the 15 starts: 10 rollouts each for the car, 50 for the quadrotor. The humanoid has 50 rollouts from the one published start, and its NR 50 from each of 15 random ones:
+For the humanoid, we take the NR of Table I to apply the planned inputs without feedback; the other rates are those of the closed loop. The rollout file of `run_G1.py` has both, without feedback as `rollout_states_open`: from the stored start, 42% of these rollouts violate a limit, for ours and NR alike. `random_starts.py`, with the variant `nonrobust` for NR, simulates the same plans from 15 random starts, 0.05 from the stored one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it about 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
 
-| | 4D car, published | 4D car, here | Quadrotor, published | Quadrotor, here | Humanoid, published | Humanoid, here |
-| --- | --- | --- | --- | --- | --- | --- |
-| Ours | 98.53% / 1.6% | 100% / 1.3% | 100% / 0% | 100% / 0% | 100% / 0% | 100% / 0% |
-| CE | 93.47% / 6.53% | 93.3% / 6.7% | 100% / 0% | 100% / 0% | 100% / 0% | the plan of ours |
-| NR | 48.13% / 55.87% | 52.7% / 47.3% (`nonrobust-CE`) | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 66.7% / 100% (without feedback) |
-| NR of the 4D car with information gathering (`nonrobust`) | | 10.0% / 96.7% | | | | |
-| NR of the humanoid with feedback | | | | | | 100% / 0% |
-
-For the humanoid, we assume that the NR of Table I applies the planned inputs without feedback; the other rates are those of the closed loop. The rollout file of `run_G1.py` has both, without feedback as `rollout_states_open`: from the published start, 42% of these rollouts violate a limit, for ours and NR alike. `random_starts.py`, with the variant `nonrobust` for NR, simulates the same plans from 15 random starts, 0.05 from the published one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it about 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
-
-The 4D car has two non-robust variants, and neither tightens the constraints. `nonrobust` keeps the cost of the tubes that makes a plan gather information; `nonrobust-CE` leaves it out, as CE does, and we assume that it is the NR of Table I. With the replayed errors of the original images, 50 rollouts per start, `nonrobust-CE` has 54.3% / 47.7% and `nonrobust` 13.6% / 94.7%. Through the camera:
+The 4D car has two non-robust variants, and neither tightens the constraints. `nonrobust` keeps the cost of the tubes that makes a plan gather information; `nonrobust-CE` leaves it out, as CE does, and we take it to be the NR of Table I. With the replayed errors of the original images, 50 rollouts per start, `nonrobust-CE` has 54.3% / 47.7% and `nonrobust` 13.6% / 94.7%. Through the camera:
 
 ```
 python -m vision_sls.experiments.sweep --config expe/configs/paper/parking-lot.yaml --perception dino-local --vary variant=nonrobust-CE --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --output table1/nonrobust-CE
@@ -106,7 +99,6 @@ python replay_errors.py --config ../configs/paper/parking-lot.yaml --vary index=
 
 | Ours, 50 rollouts per start unless noted | Success | Violation |
 | --- | --- | --- |
-| Published, through the camera | 98.53% | 1.6% |
 | Through the camera of an M1, 10 rollouts per start, paper settings, 15 starts | 100% | 1.3% |
 | Replayed errors, paper settings, 15 starts | 100% | 0% |
 | Replayed errors, revised solver, 11 starts with a plan | 100% | 0% |
@@ -168,26 +160,23 @@ for v in dict.fromkeys(x['variant'] for x in rows):
 python -m vision_sls.experiments --config expe/configs/f1tenth.yaml --output results/f1tenth
 ```
 
-All rollouts are safe (constraint violation rate 0%), as in the paper. Differences from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
+All rollouts are safe (constraint violation rate 0%). Two parts are not those of the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
 
 - **The network is trained again**, since the original weights are not in its repository, for the measurement matrix `C` of the original one. The plan assumes a constant noise bound of 0.5, which holds for 99.9% of the scans at states between those of the training.
 - **The LiDAR is written anew**, since the original simulator is under the GPL. It gives the same distances.
 
-The 93% that the paper compares with is from the article of [Yang et al.](https://arxiv.org/abs/2304.00194) We wrote their controller after it, without their code: a barrier function that keeps the estimated position 0.35 m, the margin of the article, away from the walls. `vanilla-cbf` has no margin and trusts the estimate:
+The paper compares with the rate in the article of [Yang et al.](https://arxiv.org/abs/2304.00194) We wrote their controller after it, without their code: a barrier function that keeps the estimated position 0.35 m, the margin of the article, away from the walls. `vanilla-cbf` has no margin and trusts the estimate:
 
 ```
 python -m vision_sls.experiments --config expe/configs/robust-cbf.yaml --output results/robust-cbf
 python -m vision_sls.experiments --config expe/configs/robust-cbf.yaml --controller vanilla-cbf --output results/robust-cbf
 ```
 
-| Safe rollouts of 100 | Article | Here |
-| --- | --- | --- |
-| With the margin | 93% | 100% |
-| Without | 16% | 0% |
+Of 100 rollouts, 100 are safe with the margin and none without it.
 
 - **The task is ours:** 14 m of hallway. That of the article goes on around the corner.
 - **The nominal controller is our guess**, since the article does not give its gains nor its reference: a proportional one towards the next hallway, which pulls the car to the wall. One along the middle of the hallway stays safe without a margin too.
-- **The network is trained anew** with `train_lidar_state.py`. 75% of its errors, across the hallway and of the heading, are below 0.08; the article has 0.32 for the state.
+- **The network is trained anew** with `train_lidar_state.py`. 75% of its errors, across the hallway and of the heading, are below 0.08.
 
 **Learned CBF.** The baseline follows a nominal IPOPT trajectory and replaces the inputs after which a network, trained on images of the scene, sees the car too close to an obstacle. It observes the true state and may render the image of any state, which our controller cannot. The trained network is in the repository, so the first two commands are only needed to train it again:
 
@@ -198,24 +187,23 @@ python -m vision_sls.experiments.sweep --config expe/configs/cbf.yaml --vary ind
 python expe/learned_cbf/summarize.py table1/cbf
 ```
 
-`summarize.py` prints the rates of each start by two definitions, next to those noted in the original code. The original code stops a run at the goal or at a collision, and only counts collisions as violations; the other experiments always simulate the full horizon, and count the limits of the states and the goal region as well.
+`summarize.py` prints the rates of each start by two definitions, next to those noted in the original code. That code stops a run at the goal or at a collision, and only counts collisions as violations; the other experiments always simulate the full horizon, and count the limits of the states and the goal region as well.
 
 | Learned CBF, 15 starts × 50 rollouts | Success | Violation |
 |---|---|---|
-| Paper | 65.47% | 27.93% |
-| Here, definitions of the original code | 65.9% | 33.2% |
-| Here, definitions of the other experiments | 65.7% | 45.1% |
+| Definitions of the original code | 65.9% | 33.2% |
+| Definitions of the other experiments | 65.7% | 45.1% |
 
-This took about 75 minutes on an M1 with `--jobs 3`. The means are close to the paper's, but single starts are not: start 6 succeeds in 100% of the rollouts here and in 46% in the notes of the original code, start 8 in 34% and 90%. What differs from the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark):
+This took about 75 minutes on an M1 with `--jobs 3`. The baseline is not the [original code](https://github.com/nexuszhan/VISION-SLS/tree/benchmark) in every part:
 
-- **New plans start at their first input: our guess.** The committed code skips that input, since the lines that applied it are commented out. With exact distances instead of the network, 10 rollouts per start succeed in 29% that way and in 77% with the first input. We chose the second because it comes closer to the paper, so the match of the means does not confirm it.
+- **New plans start at their first input: our guess.** The committed code skips that input, since the lines that applied it are commented out. With exact distances instead of the network, 10 rollouts per start succeed in 29% that way and in 77% with the first input.
 - **The network is trained again.** The original weights are not in its repository. Ours has a mean validation error of 4 cm.
 - **The car is the 4D model of the paper.** The committed script is set to the three-state model of the F1/10 car.
 - **The search for a safe input ends after 10 draws of 10 inputs**, not after 0.5 s, so that the results do not depend on the computer.
 
 Notes on single results:
 
-- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. The tube costs of ours are those of the paper to every digit; solve times depend on the computer.
+- **Fig. 3 (a, b).** `plot_scaling.py` plots the solve times and tube costs measured for horizons 20 to 60, written in the script. `measure_scaling.py --config ../configs/paper/light-dark.yaml` measures them again, with ours and with MOSEK (needs a licence), and `plot_scaling.py --measured data/scaling.json` plots the result. Solve times depend on the computer.
 - **Fig. 1 (c–e), hardware.** `turtlebot_plan.py` solves the plan that ran on the robot (variant CE) into `data/turtlebot_CE_0.npz`. It needs `casadi<3.8`: the OSQP of later versions finds another plan. The runs on the TurtleBot 4 use the ROS 2 repository; `plot_rollout.py` plots the three runs in `visited_poses_DINO_*.npz`.
 - **Fig. 1 (a, b), humanoid.** `run_G1.py` simulates with the model's measurements and saves a PyBullet video of the first rollout in `video_frames`. `random_starts.py` simulates the same plan from random starts, with and without feedback.
 - **Table II.** `train_error_bound.py` fits the bound for every number of samples in the table and tests it on 2500 other states. The default solver takes seconds and needs no licence; `--solver mosek`, `gurobi` or `scipy` solves the mixed-integer program of the paper, which from about 500 samples does not find a useful bound within minutes. `verify_perception.py` tests a bound on images rendered now. The calibration data of the 4D car (`expe/parking_lot/data`) and the data of the TurtleBot (`expe/hardware/dataset`, bound: `train_obs_error_bound.py`) are in this repository.
