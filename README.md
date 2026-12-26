@@ -31,15 +31,15 @@ On a TurtleBot 4 steering from its onboard camera, all 3 runs stayed inside the 
 
 - **On any computer:** the light-dark results, all plans, and the 4D car with its recorded perception errors instead of the camera.
 - **With matching hardware:** the rollouts of the 4D car and the quadrotor through the camera. The rendered images may differ between GPUs, and the perception networks were trained on those of an NVIDIA GPU on Linux, so other hardware may need its own training. For macOS on an M1 we propose a fix of the images of the 4D car, which still differ slightly from the original ones; those of the quadrotor need none.
-- **Not from this repository:** the TurtleBot runs, which need the robot, and what was not published, such as 14 of the 15 starts of the humanoid.
+- **Not from this repository:** the TurtleBot runs, which need the robot, and what was not published, such as 14 of the 15 starts of the humanoid: we draw random ones instead.
 
 ### Reproduction status
 
-Every numerical result of the paper, and what we measured on one laptop (MacBook with Apple M1) with this repository and the settings of the paper. Last update: 24 December 2026.
+Every numerical result of the paper, and what we measured on one laptop (MacBook with Apple M1) with this repository and the settings of the paper. Last update: 26 December 2026.
 
 - **Exact:** the same number, to the digits that the paper gives.
 - **Approximate:** the same conclusion and a similar magnitude; the note tells what differs.
-- **Running**, **not run yet:** we expect to fill these in.
+- **Differs:** measured with the settings of the paper, but the magnitude is another; the note tells what we know.
 - **Not reproduced:** not possible with this repository alone.
 
 Rates are success / constraint violation, averaged over the starts.
@@ -50,28 +50,28 @@ Rates are success / constraint violation, averaged over the starts.
 | Light-dark, CE | 90.13% / 9.87% | 90.13% / 9.87% | Exact | |
 | Light-dark, NR | 87.73% / 12.27% | 87.73% / 12.27% | Exact | |
 | **4D car, camera** (Table I), ours | 98.53% / 1.6% | 100% / 1.3% | Approximate | 15 starts x 10 rollouts; images corrected and network trained further for the M1 |
-| 4D car, camera, CE | 93.47% / 6.53% | | Running | |
-| 4D car, camera, NR | 48.13% / 55.87% | | Running | |
+| 4D car, camera, CE | 93.47% / 6.53% | 93.3% / 6.7% | Approximate | as above |
+| 4D car, camera, NR | 48.13% / 55.87% | 10.0% / 96.7% | Differs | as above; the replayed errors of the original images give 13.6% success. Planned without the cost that gathers information (variant `nonrobust-CE`): 52.7% / 47.3% |
 | 4D car, learned CBF baseline | 65.47% / 27.93% | 65.9% / 33.2% | Approximate | network trained again; single starts differ |
-| **10D quadrotor, camera** (Table I), ours | 100% / 0% | | Running | |
-| 10D quadrotor, camera, CE | 100% / 0% | | Running | |
-| 10D quadrotor, camera, NR | 29.47% / 92.8% | | Running | |
-| **59D humanoid** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | 1 of the 15 starts; the others were not published |
-| 59D humanoid, CE | 100% / 0% | | Not run yet | hours |
-| 59D humanoid, NR | 2% / 98% | | Running | |
+| **10D quadrotor, camera** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | 15 starts x 50 rollouts, as in the paper; network trained again and noise bound fitted again on the M1 |
+| 10D quadrotor, camera, CE | 100% / 0% | 100% / 0% | Approximate | as above |
+| 10D quadrotor, camera, NR | 29.47% / 92.8% | 34.0% / 74.0% | Approximate | as above |
+| **59D humanoid** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | the published start, and 15 random ones near it with the same plan |
+| 59D humanoid, CE | 100% / 0% | 100% / 0% | Approximate | the same plan as ours, as in the paper: the noise bound is constant |
+| 59D humanoid, NR | 2% / 98% | 100% / 0% | Differs | as above; without feedback, 100% of the rollouts from the random starts violate a limit |
 | **F1/10 car with LiDAR**, ours: safe rollouts | 100% | 100% | Approximate | network trained again, LiDAR written anew |
-| F1/10 car, controller of Yang et al. | 93% | | Not reproduced | number from their article |
+| F1/10 car, controller of Yang et al. | 93% | 100% | Approximate | written after their article, in the hallway before its corner; 0% without its margin (16% in the article) |
 | **Coverage of the error bound** (Table II), 50 / 100 / 250 / 500 / 1500 points | 91.4 / 92.2 / 97.4 / 99 / 99% | 86.2 / 90.8 / 95.8 / 95.7 / 96.8% | Approximate | another choice of points and another solver |
 | Coverage of the TurtleBot's constant bound | 99.8% | 99.8% | Exact | on the published data |
 | **Tube cost** (Fig. 3), ours, horizons 20 to 60 | 659.6 to 1200.4 | 659.6 to 1200.4 | Exact | |
-| Tube cost (Fig. 3), MOSEK | 659.6 to 1200.4 | | Not run yet | needs a licence |
-| Solve time (Fig. 3), ours, horizons 20 to 60 | 1.1 to 9.3 s | | Not run yet | depends on the computer |
-| Solve time (Fig. 3), MOSEK | 52 to 727 s | | Not run yet | depends on the computer |
-| **Planning**, light-dark | 17 iterations, 1.2 s | 17 iterations, 4.0 s | Iterations exact | times here: while other programs ran |
-| Planning, 4D car | 20 iterations, 3.6 s | 20 iterations, 2.8 s | Iterations exact | |
-| Planning, 10D quadrotor | 5.6 s | 8.6 s | Approximate | |
-| Planning, 59D humanoid | 20 iterations, 3.2 h | | Running | |
-| Planning, TurtleBot | 20 iterations, 5.8 s | 6 iterations, 16 s | Approximate | |
+| Tube cost (Fig. 3), MOSEK | 659.6 to 1200.4 | 659.6 to 1200.4 | Exact | needs a licence |
+| Solve time (Fig. 3), ours, horizons 20 to 60 | 1.1 to 9.3 s | 0.5 to 3.0 s | Approximate | depends on the computer |
+| Solve time (Fig. 3), MOSEK | 52 to 727 s | 54 to 1256 s | Approximate | depends on the computer |
+| **Planning**, light-dark | 17 iterations, 1.2 s | 17 iterations, 0.5 s | Iterations exact | times depend on the computer |
+| Planning, 4D car | 20 iterations, 3.6 s | 20 iterations, 2.2 s | Iterations exact | |
+| Planning, 10D quadrotor | 5.6 s | 5.1 s | Approximate | |
+| Planning, 59D humanoid | 20 iterations, 3.2 h | 20 iterations, 2.7 h | Iterations exact | stops at the limit of 20 iterations, as in the paper |
+| Planning, TurtleBot | 20 iterations, 5.8 s | 20 iterations, 19.5 s | Iterations exact | ours; the plan that ran on the robot (CE): 6 iterations, 5.3 s |
 | **TurtleBot 4**: runs inside the tube | 3 of 3 | | Not reproduced | needs the robot; the recorded runs are here |
 
 [Reproducing the paper](docs/reproduce.md#what-you-can-reproduce) has the commands, the check of your computer's images and the training recipe.

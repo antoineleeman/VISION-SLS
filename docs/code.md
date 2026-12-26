@@ -16,7 +16,7 @@ The solver works in float64. The matrices that the recursions solve with are sma
 
 `python -m vision_sls.experiments.profiling parking-lot` measures where the time goes, before optimising anything: in the first solve, which also builds the CasADi functions and compiles with Numba; in each part of a later solve; and in one step of the closed loop, against the time step of the robot. For each part it gives the largest speedup that optimising it could bring (Amdahl's law). It takes the arguments of the experiments, so `--simulator model --perception model` leaves out the images. `--details` adds the time of each Python function (cProfile, whose `.prof` file opens with [SnakeViz](https://jiffyclub.github.io/snakeviz/)) and of the PyTorch operations (a timeline for [Perfetto](https://ui.perfetto.dev)). On an Apple GPU, the times of the operations are those of the CPU that starts them. Close other programs first: they change the shares too.
 
-`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot`, `f1tenth` and `parking-lot-sdp`.
+`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, `--set tolerance=1e-4` changes an option of `SolverConfig`, and `--noise-bound` plans the quadrotor with a noise bound fitted to [the images of your computer](reproduce.md#hardware-and-camera-images). The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot`, `f1tenth` and `parking-lot-sdp`.
 
 An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, with the solver settings of the [paper and the revised ones](reproduce.md#paper-and-revised-settings), and `ExperimentConfig.to_yaml()` writes any configuration in this form:
 
@@ -34,13 +34,28 @@ rollouts:
 
 `python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.yaml` plans it and `--simulate-only` then runs its rollouts (light-dark does both at once); options on the command line override the file, and a sweep takes it as the base of its grid.
 
+Each setting has one place. `scenarios.py` defines the problem of an experiment (model, limits, weights, horizon, starts, obstacles) and its defaults, `expe/configs` has a file for each experiment of the paper with what differs from them, and the scripts in `expe` read these files:
+
+| Experiment | File in `expe/configs` |
+| --- | --- |
+| Light-dark, 4D car and quadrotor | `paper/*.yaml`, `revised/*.yaml` (the same as the defaults) |
+| Humanoid | `humanoid.yaml` |
+| TurtleBot, the plan that ran on the robot | `turtlebot.yaml` |
+| SDP benchmarks (MOSEK) | `light-dark-sdp.yaml`, `parking-lot-sdp.yaml` |
+| F1/10 car | `f1tenth.yaml` |
+| Baseline on the F1/10 car, after Yang et al. | `robust-cbf.yaml` |
+| Learned CBF baseline | `cbf.yaml` |
+| Sensitivity to the process noise of the car | `parking-lot-sensitivity.yaml` |
+
+A setting that is unknown, given twice or contradicts the variant is an error. The record of a run (`data/*.json`) has every setting of the solver and the whole problem, also what the configuration leaves at its default. So rollouts refuse a plan that was made with other settings and tell which ones, and a sweep plans again when a default or the problem has changed in the code. A change of the algorithm itself is not noticed: use another `--output` then.
+
 The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one job and meets the others through the interfaces of `interfaces.py`:
 
 | Part | Job | Knows nothing of |
 | --- | --- | --- |
 | `solver` | our method. `SCP_OF_SLS` plans for a nonlinear model, `SolverConfig` lists its options, and `tube=` selects how the tube is computed: `RiccatiTube()` (default, fast) or `MosekTube()` (SDP benchmark) | simulators, networks, figures |
 | `dyn` | dynamics and measurement models; their docstrings give the order, units and frame of the states | simulators, networks |
-| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` (a baseline) | simulators, networks |
+| `control` | policies (controllers) for a batch of environments: `SLSPolicy` (output feedback from the plan), `TorchSLSPolicy` (the same on a GPU), `OpenLoopPolicy`, `LearnedCBFPolicy` and `RobustCBFPolicy` (baselines) | simulators, networks |
 | `simulation` | `ModelSimulator` steps a model, possibly with other coefficients than the planner's (`true_model`); `pybullet_scenes` renders the camera images, `hallway` has the LiDAR of the F1/10 car | the solver |
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
@@ -74,7 +89,7 @@ Import from `vision_sls` (`from vision_sls.solver.SCP_OF_SLS import ...`); the o
 
 The rollouts can use other components and another robot than the planner's model:
    - `--simulator model --perception model` simulates with the model's measurement equation, without images: fast, and no window
-   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan)
+   - `--controller open-loop` applies the nominal inputs only, `sls-torch` runs our controller in PyTorch, `cbf` is the learned CBF baseline (parking lot with images only; it makes its own plan), `robust-cbf` and `vanilla-cbf` the baseline on the F1/10 car (with `--perception lidar-state`)
    - `--disturbance uniform` draws other disturbances: `light-dark`, `worst-cases-first`, `uniform` or `one-state-down`
    - `--video` renders the first rollout through the scene's camera when the simulator doesn't
    - `--true "E*=2"` multiplies a coefficient of the simulated robot, `--true dt=0.2` replaces one; the planner keeps its own. The coefficients are the model's attributes, such as `E` (process noise) of the parking lot, `kT` or `dvx` of the quadrotor, `noise` of light-dark

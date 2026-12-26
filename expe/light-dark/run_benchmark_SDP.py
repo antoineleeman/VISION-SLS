@@ -7,5 +7,5 @@ import sys
 from vision_sls.experiments import main
 
 if __name__ == "__main__":
-    sys.exit(main(scenario="light-dark", names=("light-dark_SDP", "rollout_SDP"),
-                  defaults={"solver": {"tube": "mosek", "parallel": False}, "disturbance": "uniform", "rollouts": 10}))
+    sys.exit(main(scenario="light-dark", experiment_file="light-dark-sdp.yaml",
+                  names=("light-dark_SDP", "rollout_SDP")))

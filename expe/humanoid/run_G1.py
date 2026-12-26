@@ -7,4 +7,4 @@ import sys
 from vision_sls.experiments import main
 
 if __name__ == "__main__":
-    sys.exit(main(scenario="humanoid", simulate_only=True, defaults={"seed": 0}, video=True))
+    sys.exit(main(scenario="humanoid", simulate_only=True, experiment_file="humanoid.yaml", video=True))

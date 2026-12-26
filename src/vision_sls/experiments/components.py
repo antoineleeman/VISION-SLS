@@ -8,6 +8,7 @@ import numpy as np
 
 from vision_sls.control import OpenLoopPolicy, SLSPolicy
 from vision_sls.control.cbf import LearnedCBFPolicy, NominalPlanner
+from vision_sls.control.robust_cbf import RobustCBFPolicy
 from vision_sls.evaluation import Sampler
 from vision_sls.experiments.config import ExperimentConfig
 from vision_sls.experiments.scenarios import DISTURBANCES, Scenario
@@ -59,6 +60,11 @@ def _local_network(scenario: Scenario, model: Any) -> Perception:
     return scenario.network(assets(scenario), scenario.model, checkpoint)
 
 
+def _state_network(scenario: Scenario, model: Any) -> Perception:
+    assert scenario.state_network is not None  # see resolve
+    return scenario.state_network(assets(scenario))
+
+
 # from the experiment and the simulated robot's model
 SIMULATORS: dict[str, Callable[[Scenario, Any], Simulator]] = {
     "model": lambda scenario, model: ModelSimulator(model),  # the model's equations, observes the state
@@ -70,6 +76,7 @@ PERCEPTIONS: dict[str, Callable[[Scenario, Any], Perception]] = {
     "dino": _network,  # DINOv2 and a trained head, on images
     "dino-local": _local_network,  # the same, with a head trained on the images of this computer: see expe/rendering
     "lidar": _network,  # a trained network, on LiDAR scans
+    "lidar-state": _state_network,  # the same, trained to measure the state itself instead of the planner's C x
 }
 
 
@@ -92,6 +99,12 @@ def _cbf(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) ->
     return LearnedCBFPolicy(plan, scenario.model, _nominal_planner(scenario), distance, num_envs)
 
 
+def _robust_cbf(scenario: Scenario, **options: float) -> Policy:
+    assert scenario.cbf_target is not None  # see resolve
+    m = scenario.model
+    return RobustCBFPolicy((-m.g[m.nx + m.nu], m.g[0]), scenario.cbf_target, m.g[m.nx : m.nx + m.nu], **options)
+
+
 # from the experiment, the plan, the number of environments and the simulator, whose camera a policy may use as a
 # renderer; see interfaces.Policy
 CONTROLLERS: dict[str, Callable[[Scenario, Plan, int, Simulator], Policy]] = {
@@ -99,6 +112,8 @@ CONTROLLERS: dict[str, Callable[[Scenario, Plan, int, Simulator], Policy]] = {
     "sls-torch": _torch_sls,  # the same on a GPU, if there is one
     "open-loop": lambda scenario, plan, num_envs, _: OpenLoopPolicy(plan, num_envs),
     "cbf": _cbf,  # the learned CBF baseline
+    "robust-cbf": lambda scenario, *_: _robust_cbf(scenario),  # the baseline of the F1/10 car
+    "vanilla-cbf": lambda scenario, *_: _robust_cbf(scenario, margin=0.0),  # the same, but it trusts its measurements
 }
 
 
@@ -107,14 +122,27 @@ def _nominal_plan(scenario: Scenario) -> Plan:
     solution = _nominal_planner(scenario).solve(scenario.x0)
     if solution is None:
         raise ValueError("IPOPT finds no nominal trajectory")
-    states, inputs, ny = scenario.model.nx * (scenario.N + 1), scenario.model.nu * (scenario.N + 1), scenario.model.ny
-    measurements = ny * (scenario.N + 1)
-    return Plan(*solution, np.eye(states), np.zeros((inputs, states)), np.zeros((states, measurements)),
+    return _without_feedback(scenario, *solution)
+
+
+def _straight_plan(scenario: Scenario) -> Plan:
+    """At constant speed from the start to the goal, for a model whose first inputs are its velocity."""
+    assert scenario.xG is not None
+    share = np.linspace(0, 1, scenario.N + 1)
+    states = scenario.x0[:, None] + (scenario.xG - scenario.x0)[:, None] * share
+    velocity = (scenario.xG - scenario.x0)[: scenario.model.nu] / (scenario.N * scenario.model.dt)
+    return _without_feedback(scenario, states, np.tile(velocity[:, None], scenario.N))
+
+
+def _without_feedback(scenario: Scenario, x: np.ndarray, u: np.ndarray) -> Plan:
+    states, inputs, measurements = ((scenario.N + 1) * size for size in (scenario.model.nx, scenario.model.nu, scenario.model.ny))
+    return Plan(x, u, np.eye(states), np.zeros((inputs, states)), np.zeros((states, measurements)),
                 np.zeros((inputs, measurements)))
 
 
 # controllers that make their own plan, and need none of ours
-OWN_PLAN: dict[str, Callable[[Scenario], Plan]] = {"cbf": _nominal_plan}
+OWN_PLAN: dict[str, Callable[[Scenario], Plan]] = {
+    "cbf": _nominal_plan, "robust-cbf": _straight_plan, "vanilla-cbf": _straight_plan}
 
 
 def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
@@ -125,10 +153,12 @@ def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
         if names[kind] not in registry:
             raise ValueError(f"unknown {kind} {names[kind]!r}, choose from {', '.join(registry)}")
     for kind, default in (("simulator", scenario.simulator), ("perception", scenario.perception)):
-        if names[kind] != "model" and (names[kind] == "lidar") != (default == "lidar"):
+        if names[kind] != "model" and names[kind].startswith("lidar") != (default == "lidar"):
             raise ValueError(f"{config.scenario} has no {kind} {names[kind]!r}")
-    if names["perception"] == "lidar" and names["simulator"] != "lidar":
-        raise ValueError("the perception lidar needs the simulator lidar")
+    if names["perception"].startswith("lidar") and names["simulator"] != "lidar":
+        raise ValueError(f"the perception {names['perception']} needs the simulator lidar")
+    if (names["controller"] in ("robust-cbf", "vanilla-cbf")) != (names["perception"] == "lidar-state"):
+        raise ValueError("the controllers robust-cbf and vanilla-cbf, and only they, need the perception lidar-state")
     if names["perception"] == "dino-local" and scenario.perception != "dino":
         raise ValueError(f"{config.scenario} has no perception through DINOv2")
     if names["controller"] == "cbf" and (scenario.cbf_planner is None or names["simulator"] != "pybullet"):

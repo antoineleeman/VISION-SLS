@@ -11,6 +11,7 @@ from packaging.requirements import Requirement
 
 from vision_sls.experiments import compare, components, profiling, sweep
 from vision_sls.experiments.runner import PlanningError, parse
+from vision_sls.perception.bounds import DATA
 
 ROOT = Path(__file__).parents[1]
 PAGES = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
@@ -25,7 +26,7 @@ def commands():
         text = page.read_text().replace("\\\n", " ")
         for line in re.findall(r"python -m (vision_sls\.experiments[^\n`]*)", text):
             words = shlex.split(line, comments=True)
-            if "humanoid" in words or any(word.startswith("<") for word in words):
+            if any("humanoid" in word or word.startswith("<") for word in words):
                 continue
             for value in VALUES["$CONFIGS/$experiment"] if "$CONFIGS" in line else [""]:
                 yield [word.replace("$CONFIGS/$experiment", value).replace("$STARTS", VALUES["$STARTS"][0]) for word in words]
@@ -40,6 +41,10 @@ def test_command_is_accepted(command, tmp_path, monkeypatch):
     monkeypatch.setattr(sweep, "plan", no_plan)
     monkeypatch.setattr(components, "OWN_PLAN", {})  # else the sweep simulates the controllers that need no plan
     module, *arguments = command
+    if "--noise-bound" in arguments:  # the file that train_head.py makes, here with the bound of the paper
+        place = arguments.index("--noise-bound") + 1
+        assert Path(arguments[place]).parent == Path("expe/rendering/checkpoints")
+        arguments[place] = str(DATA / "theta_lp_large_new2_val.npz")
     if module.endswith(".sweep"):
         assert sweep.main([*arguments, "--output", str(tmp_path)]) == 1  # every run is listed, none is planned
         assert len((tmp_path / "sweep.csv").read_text().splitlines()) > 1

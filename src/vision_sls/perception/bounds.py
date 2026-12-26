@@ -143,24 +143,28 @@ def quadrotor_monomials() -> ca.Function:
 
 
 class QuadrotorNoiseBound:
-    """Quadrotor: one polynomial of degree 4 per measurement, at least 0.
+    """Quadrotor: one polynomial of degree 4 per measurement, at least theta_bias.
 
-    Fitted on PyBullet images of the snowy forest through the DINOv2 network of expe/quad_perception.
+    The default was fitted on PyBullet images of the snowy forest through the DINOv2 network of expe/quad_perception, and
+    is at least 0. expe/rendering/train_head.py fits one to the images of another computer.
     """
 
     def __init__(self, path: str | Path = DATA / "theta_lp_large_new2_val.npz"):
-        self.theta_poly = np.load(path)["theta_poly"]  # [monomials, measurements], float32 as fitted
-        self.theta_bias = 0.
+        loaded = np.load(path)
+        self.theta_poly = loaded["theta_poly"]  # [monomials, measurements], float32 as fitted
+        if self.theta_poly.shape != (126, 5):
+            raise ValueError(f"{path} is no bound of the quadrotor: it needs 126 coefficients for each of 5 measurements")
+        self.theta_bias = loaded["theta_bias"] if "theta_bias" in loaded else 0.  # one per measurement, or 0
         self.monomials = quadrotor_monomials()
 
     def __call__(self, x: Vector, scale: float = 1.0) -> Vector:
-        """One value per measurement, at a state: a CasADi expression or a numpy vector."""
+        """One value per measurement, at a state: a CasADi expression, a numpy vector, or states in the columns of an array."""
         mons_val = self.monomials(x)
         if isinstance(x, ca.MX):
             e = self.theta_poly.T @ mons_val
             return ca.fmax(ca.vertcat(*e), self.theta_bias) * scale
         e = self.theta_poly.T @ np.array(mons_val).squeeze()
-        return np.maximum(e, self.theta_bias) * scale
+        return np.maximum(e.T, self.theta_bias).T * scale  # also for states in columns
 
 
 class TurtlebotNoiseBound:

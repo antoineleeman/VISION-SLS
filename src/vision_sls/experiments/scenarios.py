@@ -3,7 +3,7 @@
 import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -41,9 +41,15 @@ class Scenario:
     assets: str | None = None  # folder in expe with the scene and network files
     camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
     network: Callable[..., Any] | None = None  # from the assets, the planner's model and maybe a checkpoint, a perception
+    state_network: Callable[[Path], Any] | None = None  # from the assets, a perception that measures the state itself
+    noise_bound: Callable[[Path], Any] | None = None  # from a file, a noise bound that the model can take instead of its own
     cbf_planner: dict[str, np.ndarray] | None = None  # of the learned CBF baseline: Q, R, Qf, guess of NominalPlanner
+    cbf_target: np.ndarray | None = None  # of the baseline RobustCBFPolicy: the position it drives to
 
     def solver_config(self, config: ExperimentConfig) -> SolverConfig:
+        known = [option.name for option in fields(SolverConfig)]
+        if unknown := sorted(set(config.solver) - set(known)):
+            raise ValueError(f"unknown solver option {', '.join(unknown)}: choose from {', '.join(known)}")
         defaults = {"verbose": False, "save_it_data": False}
         return SolverConfig(**{**defaults, **self.solver, **VARIANTS[config.variant], **config.solver})
 
@@ -61,6 +67,8 @@ class Scenario:
         else:
             run = f"{config.index}" if config.variant == "ours" else f"{config.variant}_{config.index}"
             plan, rollouts = f"{self.plan_name}_{run}", f"rollout_{run}"
+        if config.noise_bound:  # another plan than with the bound of the paper
+            plan, rollouts = (f"{name}_{Path(config.noise_bound).stem}" for name in (plan, rollouts))
         chosen = ((config.controller, "sls"), (config.simulator, self.simulator), (config.perception, self.perception),
                   (config.disturbance, None))
         parts = [name for name, default in chosen if name is not None and name != default]
@@ -267,6 +275,12 @@ def quadrotor_network(assets: Path, model: Any, checkpoint: Path | None = None) 
     return DinoPerception.quadrotor(assets, checkpoint=checkpoint)
 
 
+def quadrotor_noise_bound(path: Path) -> Any:
+    from vision_sls.perception.bounds import QuadrotorNoiseBound
+
+    return QuadrotorNoiseBound(path)
+
+
 def quadrotor(index: int = 0) -> Scenario:
     from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 
@@ -279,7 +293,7 @@ def quadrotor(index: int = 0) -> Scenario:
                     obstacles=tuple((np.array(center), 0.2) for center in centers), solver={"H_reg_coef": 1e-6},
                     position_dims=3, sample=sample_worst_cases_first, plan_name="quad10d_perception",
                     simulator="pybullet", perception="dino", assets="quad_perception", camera=quadrotor_camera,
-                    network=quadrotor_network)
+                    network=quadrotor_network, noise_bound=quadrotor_noise_bound)
 
 
 def parking_lot_sdp(index: int = 0) -> Scenario:
@@ -331,6 +345,12 @@ def lidar_network(assets: Path, model: Any) -> Any:
     return LidarPerception.load(assets / "data/lidar_network.pt")
 
 
+def lidar_state_network(assets: Path) -> Any:
+    from vision_sls.perception.lidar import LidarPerception
+
+    return LidarPerception.load(assets / "data/lidar_state_network.pt")
+
+
 def sample_across_the_hallway(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     """Start anywhere up to 0.5 m from the middle of the hallway, then random directions at every step."""
     uniform = sample_uniform(m, N, rng, rollout)
@@ -349,7 +369,8 @@ def f1tenth(index: int = 0) -> Scenario:
                     regularization=(1e6, 1e6, 1e6), x0=np.array([0.0, -5.0, np.pi / 2]), xG=np.array([0.0, 9.0, np.pi / 2]),
                     solver={"H_reg_coef": 1e-6}, sample=sample_across_the_hallway, plan_name="f1tenth",
                     simulate_after_planning=True, simulator="lidar", perception="lidar", assets="f1tenth",
-                    camera=hallway_lidar, network=lidar_network)
+                    camera=hallway_lidar, network=lidar_network, state_network=lidar_state_network,
+                    cbf_target=np.array([6.0, 9.25]))  # in the next hallway, to the right
 
 
 def g1_camera(assets: Path | None) -> Any:
@@ -361,6 +382,17 @@ def g1_camera(assets: Path | None) -> Any:
 HUMANOID_DATA = Path(__file__).resolve().parents[3] / "expe/humanoid/data"
 
 
+def humanoid_weights(m: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Q, R and Qf of the plan, and of the first trajectory: see expe/humanoid/find_initial_trajectory.py."""
+    joints, joint_rates = m.nq - 7, m.ndq - 6
+    # position, orientation, joints, then velocity, angular velocity, joint rates
+    Q = np.diag([0.0, 100.0, 0.0, 10.0, 100.0, 10.0, 100.0] + [75.0] * joints
+                + [0.0, 100.0, 0.0, 100.0, 100.0, 100.0] + [0.5] * joint_rates)
+    Qf = np.diag([0.0, 100.0, 50.0, 100.0, 100.0, 100.0, 100.0] + [100.0] * joints
+                 + [0.0, 100.0, 50.0, 100.0, 100.0, 100.0] + [0.0] * joint_rates)
+    return Q, 1e-5 * np.eye(m.nu), Qf
+
+
 def humanoid(index: int = 0) -> Scenario:
     """Reads its reference and its first trajectory in expe/humanoid/data. Takes hours."""
     from vision_sls.dyn.G1.G1_of import G1OF
@@ -370,14 +402,10 @@ def humanoid(index: int = 0) -> Scenario:
     m = G1OF()
     start = HUMANOID_DATA / "G1_4.npz"
     initial = np.load(start)["initial_traj"]
-    joints, joint_rates = m.nq - 7, m.ndq - 6
-    # position, orientation, joints, then velocity, angular velocity, joint rates
-    Q = np.diag([0.0, 100.0, 0.0, 10.0, 100.0, 10.0, 100.0] + [75.0] * joints
-                + [0.0, 100.0, 0.0, 100.0, 100.0, 100.0] + [0.5] * joint_rates)
-    Qf = np.diag([0.0, 100.0, 50.0, 100.0, 100.0, 100.0, 100.0] + [100.0] * joints
-                 + [0.0, 100.0, 50.0, 100.0, 100.0, 100.0] + [0.0] * joint_rates)
+    Q, R, Qf = humanoid_weights(m)
+    # ours and CE have the same plan, as the paper says: the noise bound is constant, so there is no information to gather
     options = {"certainty_equivalent": True, "qp_solver": "osqp", "max_iterations": 20, "initialization_file": str(start)}
-    return Scenario(model=m, N=initial.shape[1] - 1, Q=Q, R=1e-5 * np.eye(m.nu), Qf=Qf, regularization=(1e5, 1e5, 1e5),
+    return Scenario(model=m, N=initial.shape[1] - 1, Q=Q, R=R, Qf=Qf, regularization=(1e5, 1e5, 1e5),
                     x0=initial[:, 0], xG=np.load(HUMANOID_DATA / "reference_traj_G1_extracted.npz")["traj"], solver=options,
                     needs_convergence=False, plot=False, plan_name="G1", default_names=("G1_robust", "G1_rollout"),
                     position_dims=7, sample=sample_one_state_down, camera=g1_camera, rollouts_start_at_plan=True)
@@ -398,6 +426,11 @@ def make_scenario(config: ExperimentConfig) -> Scenario:
     if config.scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario {config.scenario!r}, choose from {', '.join(SCENARIOS)}")
     try:
-        return SCENARIOS[config.scenario](config.index)
+        scenario = SCENARIOS[config.scenario](config.index)
     except IndexError:
         raise ValueError(f"{config.scenario} has no task {config.index}") from None
+    if config.noise_bound is not None:
+        if scenario.noise_bound is None:
+            raise ValueError(f"{config.scenario} takes no other noise bound")
+        scenario.model.noise_bound = scenario.noise_bound(Path(config.noise_bound))
+    return scenario

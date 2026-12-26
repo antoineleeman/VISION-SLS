@@ -7,4 +7,4 @@ import sys
 from vision_sls.experiments import main
 
 if __name__ == "__main__":
-    sys.exit(main(scenario="turtlebot", defaults={"variant": "CE"}))
+    sys.exit(main(scenario="turtlebot", experiment_file="turtlebot.yaml"))

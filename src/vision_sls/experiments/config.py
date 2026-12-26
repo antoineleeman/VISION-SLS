@@ -4,9 +4,10 @@ An experiment file, in YAML, groups what the plan and what the rollouts depend o
 
     scenario: parking-lot
     plan:
-      variant: ours            # ours, CE or nonrobust
+      variant: ours            # ours, CE, nonrobust or nonrobust-CE
       index: 0                 # start and goal
       solver: {tolerance: 1.0e-4}
+      noise_bound: bound.npz   # another noise bound for the planner's model, where the scenario takes one
     rollouts:
       count: 50
       seed: 42
@@ -31,7 +32,18 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "ours": {},
     "CE": {"certainty_equivalent": True},
     "nonrobust": {"non_robust": True},
+    "nonrobust-CE": {"non_robust": True, "certainty_equivalent": True},  # and gathers no information
 }
+
+
+class UniqueKeys(yaml.SafeLoader):
+    """YAML, but a setting that is given twice is an error, and not the last one."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        keys = [self.construct_object(key, deep=True) for key, _ in node.value]
+        if twice := {str(key) for key in keys if keys.count(key) > 1}:
+            raise ValueError(f"line {node.start_mark.line + 1}: {', '.join(sorted(twice))} is given twice")
+        return super().construct_mapping(node, deep)
 
 
 @dataclass(frozen=True)
@@ -42,6 +54,7 @@ class ExperimentConfig:
     seed: int = 42  # disturbances of the rollouts
     rollouts: int = 50
     solver: dict[str, Any] = field(default_factory=dict)  # fields of SolverConfig that replace those of the scenario
+    noise_bound: str | None = None  # file of the planner's noise bound, None for the one of the paper: see expe/rendering
     # the rollouts: names in vision_sls.experiments.components, None for the default of the scenario
     controller: str = "sls"
     simulator: str | None = None
@@ -53,14 +66,23 @@ class ExperimentConfig:
     def __post_init__(self):
         if self.variant not in VARIANTS:
             raise ValueError(f"unknown variant {self.variant!r}, choose from {', '.join(VARIANTS)}")
-        if self.index < 0 or self.rollouts < 0:
-            raise ValueError("index and rollouts must not be negative")
+        for name in ("index", "rollouts", "seed"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be an integer, zero or more, got {value!r}")
+        for name in ("noise_bound", "controller", "simulator", "perception", "disturbance"):
+            value = getattr(self, name)
+            if not isinstance(value, str) and (value is not None or name == "controller"):
+                raise ValueError(f"{name} must be a text, got {value!r}")
+        for option in sorted({option for options in VARIANTS.values() for option in options} & set(self.solver)):
+            if self.solver[option] != VARIANTS[self.variant].get(option, False):
+                raise ValueError(f"{option}={self.solver[option]} contradicts the variant {self.variant}: choose another variant")
 
     @classmethod
     def load(cls, path: str | Path) -> "ExperimentConfig":
         """Read an experiment file (.yaml, .yml), or the configuration in the record of an earlier run (.json)."""
         text = Path(path).read_text()
-        data = yaml.safe_load(text) if Path(path).suffix in (".yaml", ".yml") else json.loads(text)
+        data = yaml.load(text, Loader=UniqueKeys) if Path(path).suffix in (".yaml", ".yml") else json.loads(text)
         if not isinstance(data, Mapping):
             raise ValueError(f"{path}: expected a mapping of settings")
         return cls.from_mapping(data.get("config", data))
@@ -76,6 +98,8 @@ class ExperimentConfig:
             for key, value in entries.items():
                 if key not in names:
                     raise ValueError(f"{section} has no setting {key!r}: choose from {', '.join(names)}")
+                if names[key] in flat:
+                    raise ValueError(f"{names[key]} is given twice, in {section} and outside")
                 flat[names[key]] = value
         known = {f.name for f in fields(cls)}
         unknown = set(flat) - known
@@ -94,19 +118,10 @@ class ExperimentConfig:
         sections = {section: {key: flat[name] for key, name in names.items()} for section, names in SECTIONS.items()}
         return yaml.safe_dump({"scenario": self.scenario, **sections}, sort_keys=False)
 
-    def planner_key(self) -> dict[str, Any]:
-        """What the plan depends on: runs that share it can share their plan."""
-        return {"scenario": self.scenario, "variant": self.variant, "index": self.index, "solver": self.solver}
-
-    def rollout_key(self) -> dict[str, Any]:
-        """What the rollouts depend on, besides the plan and the number of rollouts."""
-        return {"seed": self.seed, "controller": self.controller, "simulator": self.simulator,
-                "perception": self.perception, "disturbance": self.disturbance, "true_model": self.true_model}
-
 
 # section of an experiment file: its setting -> field of ExperimentConfig
 SECTIONS: dict[str, dict[str, str]] = {
-    "plan": {"variant": "variant", "index": "index", "solver": "solver"},
+    "plan": {"variant": "variant", "index": "index", "solver": "solver", "noise_bound": "noise_bound"},
     "rollouts": {"count": "rollouts", "seed": "seed", "controller": "controller", "simulator": "simulator",
                  "perception": "perception", "disturbance": "disturbance", "true_model": "true_model"},
 }

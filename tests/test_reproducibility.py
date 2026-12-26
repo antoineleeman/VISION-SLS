@@ -36,8 +36,9 @@ def results(record):
 
 def test_the_record_has_the_task_and_the_metrics(runs):
     record, m = json.loads(runs["ours"].read_text()), make_scenario(ExperimentConfig("light-dark")).model
-    assert record["task"] == {"dt": m.dt, "horizon": 20, "integrator": "rk4", "observation_delay": 1, "start": [0, 2],
-                              "goal": None, "obstacles": [], "disturbance": "light-dark"}
+    task = {name: value for name, value in record["task"].items() if name not in ("weights", "model")}  # test_configuration.py
+    assert task == {"dt": m.dt, "horizon": 20, "integrator": "rk4", "observation_delay": 1, "start": [0, 2],
+                    "goal": None, "obstacles": [], "disturbance": "light-dark"}
     assert record["metrics"]["goal_high"] == np.ravel(m.gf[:2]).tolist() and record["metrics"]["tolerance"] == 1e-3
     assert record["hardware"]["cores"] >= 1 and record["perception"] == {}
     assert record["code"] is None or record["code"]["modified"] == bool(record["code"]["modified_files"])
