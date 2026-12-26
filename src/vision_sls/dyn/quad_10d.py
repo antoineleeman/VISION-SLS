@@ -1,8 +1,11 @@
 from typing import Any
-import numpy as np
-from vision_sls.dyn.model import Model, Vector
+
 import casadi as ca
 import matplotlib.pyplot as plt
+import numpy as np
+
+from vision_sls.dyn.model import Model, Vector
+
 
 class Quad10d(Model):
     """Quadrotor with a fixed yaw, whose inner loop follows tilt commands.

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-for package in ("torch", "omegaconf", "tqdm", "sympy"):
+for package in ("torch", "omegaconf", "tqdm"):
     pytest.importorskip(package)
 
 import torch  # noqa: E402

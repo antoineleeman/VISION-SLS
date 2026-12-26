@@ -1,6 +1,7 @@
 import torch
-from torch.utils.data import Dataset, DataLoader
 from torch import nn
+from torch.utils.data import Dataset
+
 
 class CustomDataset(Dataset):
     def __init__(self, data_path, data_path_dino, device, z_dim, init_z=None):

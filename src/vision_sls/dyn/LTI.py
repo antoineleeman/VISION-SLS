@@ -1,7 +1,10 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
+
 import numpy as np
 from scipy.linalg import solve_discrete_are
+
+from vision_sls.dyn.model import Model, Vector
+
 
 class LTI(Model):
     """x_{k+1} = A x_k + B u_k. E scales the noise of a step directly, not of a time derivative."""

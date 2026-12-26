@@ -1,15 +1,15 @@
-import numpy as np
-from typing import Tuple, Callable, List, Union, cast
-from typing_extensions import Protocol
-import types
-import torch
-import pydrake.symbolic as sym
+"""Drake expressions as PyTorch functions, through SymPy. Nothing here uses it; it needs `pip install drake sympy`."""
+
 import pdb
-import sympy
-from sympy import Symbol, sympify, simplify, trigsimp
-from functools import reduce
-import operator
+import types
 from enum import Enum
+from typing import Protocol, cast
+
+import numpy as np
+import pydrake.symbolic as sym
+import sympy
+import torch
+from sympy import Symbol, simplify, sympify, trigsimp
 
 # string formatting literals
 TORCH_ARGS = 'torch_args'
@@ -49,10 +49,10 @@ class TensorCallable(Protocol):
     def __call__(self, *args: torch.Tensor) -> torch.Tensor: ...
 
 def sym_to_pytorch(
-    expr: Union[sym.Expression, np.ndarray, List],
+    expr: sym.Expression | np.ndarray | list,
     *sym_args: np.ndarray,
     simplify_computation: Simplifier = Simplifier.ALL
-) -> Tuple[TensorCallable, str]:
+) -> tuple[TensorCallable, str]:
     simplifier = _simplifier_map[simplify_computation]
     str_list = []
     str_list.append(f'def my_func(*{TORCH_ARGS}):\n')
@@ -73,7 +73,6 @@ def sym_to_pytorch(
     elif isinstance(expr, list) or isinstance(expr, np.ndarray):
         if isinstance(expr, np.ndarray):
             shape = expr.shape
-            nonbatch_dims = len(shape)
             expr = np.reshape(expr, -1)
         else:
             shape = (len(expr), 1)
@@ -81,7 +80,7 @@ def sym_to_pytorch(
         memos = {}
         python_lines = []
         expr_names = []
-        for i, expr_i in enumerate(expr):
+        for expr_i in expr:
             sympy_expr_i = sym_to_sympy(expr_i, vardict)
             if simplify_computation:
                 sympy_expr_i = simplifier(sympy_expr_i)
@@ -217,8 +216,6 @@ def sym_to_sympy(expr, vardict):
             return sympify("1")
         return _sympy_constant_cast(expr)
 
-    str_list = []
-
     # switch based on the expression kind
     kind = expr.get_kind()
     ctor, expr_args = expr.Unapply()
@@ -242,12 +239,12 @@ def sym_to_sympy(expr, vardict):
         # expression combines arguments / is not leaf node
         # first, sympify constituents
         sympy_args = [sym_to_sympy(expr_arg, vardict) for expr_arg in expr_args]
-        if any([type(sa) == type((0,)) for sa in sympy_args]):
+        if any([isinstance(sa, tuple) for sa in sympy_args]):
             pdb.set_trace()
         try:
             return sympy_ops[kind](*sympy_args)
         except KeyError:
-            raise ValueError('Unsupported expression type ' + str(kind))
+            raise ValueError('Unsupported expression type ' + str(kind)) from None
 
 
 # Convert a sympy expression to a string. The arguments for the returned

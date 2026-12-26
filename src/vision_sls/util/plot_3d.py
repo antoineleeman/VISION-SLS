@@ -2,7 +2,7 @@
 import numpy as np
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-import matplotlib.pyplot as plt
+
 
 def _cylinder_mesh(cx, cy, r, zmin, zmax, n=40):
     theta = np.linspace(0, 2*np.pi, n)
@@ -73,8 +73,8 @@ def plot_3d_rollout(X_fast, hf, fast_c, label_prefix,
 
     ax.view_init(elev=38, azim=-120, roll=3)   # mpl ≥ 3.7
 
-    from matplotlib.patches import Patch
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Patch
 
     # consistent colors
     box_fast_fc = to_rgba(fast_c, 0.18)
@@ -112,14 +112,6 @@ def plot_3d_rollout(X_fast, hf, fast_c, label_prefix,
             ax.plot(rollouts[i, 0, :T+1], rollouts[i, 1, :T+1], zs=z_plane, zdir='z', lw=1.4, alpha=0.9, color=fast_c, linestyle='--')
 
     # styling
-    fast_face = (0.35, 0.75, 0.35, 0.35)
-    init_face = (0.55, 0.40, 0.80, 0.30)
-    fast_edge = 'tab:green'
-    init_edge = 'tab:purple'
-    edge_lw = 1.6
-    outline_lw = 2.2
-    eps = 1e-3  # lift outlines to avoid z-fighting
-
     step = max(1, subsample)
     for i in range(0, T, step):
         # nominal box
@@ -127,12 +119,14 @@ def plot_3d_rollout(X_fast, hf, fast_c, label_prefix,
         if hx > 0 and hy > 0:
             xs = np.array([px[i] - hx, px[i] + hx, px[i] + hx, px[i] - hx])
             ys = np.array([py[i] - hy, py[i] - hy, py[i] + hy, py[i] + hy])
-            verts = [list(zip(xs, ys, [z_plane] * 4))]
+            verts = [list(zip(xs, ys, [z_plane] * 4, strict=False))]
             ax.add_collection3d(Poly3DCollection(
                 verts, facecolors=(0.4, 0.8, 0.4, 0.5), edgecolors='none', zorder=4))
     # ---------------------------------------------------------------------
 
-    ax.set_xlim(x_min, x_max); ax.set_ylim(y_min, y_max); ax.set_zlim(z_min, z_max)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
+    ax.set_zlim(z_min, z_max)
     ax.set_xlabel("Position $p_x$ [m]",fontsize=14,labelpad=12)
     ax.set_ylabel("Position $p_y$ [m]", fontsize = 14,labelpad=12)
     ax.set_zlabel("Position $p_z$ [m.]", fontsize = 14,labelpad=18)

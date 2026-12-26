@@ -90,6 +90,11 @@ class NLP(OCP):
 
         return primal_x, primal_u, primal_vec
 
+    def goal_parameter(self) -> tuple[ca.MX, list[ca.MX]]:
+        """The goal as a parameter of the problem, and the goal of each of the N + 1 steps."""
+        goal = ca.MX.sym("goal", self.m.nx)
+        return goal, [goal] * (self.N + 1)
+
     def initialize_solver(self, obstacles: Obstacles) -> None:
         """
         This method initializes the nlp solver for nominal trajectory optimization
@@ -106,7 +111,7 @@ class NLP(OCP):
         Z = ca.MX.sym('state', self.m.nx, self.N + 1)
         V = ca.MX.sym('input', self.m.nu, self.N)
         p = ca.MX.sym('p', self.m.nx)
-        goal = ca.MX.sym("goal", self.m.nx)
+        goal, goals = self.goal_parameter()
 
         g_eq = ca.vertcat()
         g_ineq = ca.vertcat()
@@ -131,9 +136,9 @@ class NLP(OCP):
                 ineq = -ca.sqrt(ca.sumsqr(Z[:2,t] - center) + 1e-8) + rad
                 g_ineq = ca.vertcat(g_ineq, ineq)
 
-        f = (Z[:, -1] - goal).T @ self.Qf @ (Z[:, -1] - goal)
+        f = (Z[:, -1] - goals[N]).T @ self.Qf @ (Z[:, -1] - goals[N])
         for i in range(N):
-            f += (Z[:, i] - goal).T @ self.Q @ (Z[:, i] - goal) + V[:, i].T @ self.R @ V[:, i]
+            f += (Z[:, i] - goals[i]).T @ self.Q @ (Z[:, i] - goals[i]) + V[:, i].T @ self.R @ V[:, i]
 
         n_ineq = g_ineq.shape[0]
         lbg_ineq = [-ca.inf] * n_ineq

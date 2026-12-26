@@ -8,11 +8,11 @@ from numba import njit, prange
 
 fast_math = True
 
-def contiguous(x: Any, dtype: Any = np.float64) -> np.ndarray:
+def contiguous(x: Any) -> np.ndarray:
     """An array, a CasADi matrix or a list of them, as the compiled functions take it."""
     if isinstance(x, (list, tuple)):
-        x = np.array([contiguous(item, dtype) for item in x], dtype=dtype)
-    return np.ascontiguousarray(x.full() if isinstance(x, ca.DM) else x, dtype=dtype)
+        x = np.array([contiguous(item) for item in x], dtype=float)
+    return np.ascontiguousarray(x.full() if isinstance(x, ca.DM) else x, dtype=float)
 
 def check_gains(gains: np.ndarray, name: str) -> None:
     """The recursions stop at a singular matrix, and leave the gains that they did not compute as NaN."""
@@ -109,16 +109,16 @@ def state_forward_propagate(Phi_x_f: np.ndarray, Phi_u_f: np.ndarray, K_feedback
 def generate_state_Phi(N: int, nx: int, nu: int, A: np.ndarray, B: np.ndarray, Q_reg: np.ndarray, R_reg: np.ndarray,
                        Q_reg_f: np.ndarray, eta_x: np.ndarray, eta_x_f: np.ndarray, G: Any, Gf: Any,
                        parallel: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    S_feedback_par = np.zeros((N + 1, N + 1, nx, nx), dtype=A.dtype)
-    K_feedback_par = np.zeros((N, N + 1, nu, nx), dtype=A.dtype)
+    S_feedback_par = np.zeros((N + 1, N + 1, nx, nx))
+    K_feedback_par = np.zeros((N, N + 1, nu, nx))
     K_feedback_par[np.tril_indices(N, m=N + 1)] = np.nan  # until computed
     
-    eta_np = contiguous(eta_x, A.dtype)
-    eta_f_np = contiguous(eta_x_f, A.dtype)
+    eta_np = contiguous(eta_x)
+    eta_f_np = contiguous(eta_x_f)
 
-    Phi_x_f_par = np.zeros((N + 1, N + 1, nx, nx), dtype=A.dtype)
-    Phi_u_f_par = np.zeros((N + 1, N + 1, nu, nx), dtype=A.dtype)
-    I = np.eye(nx, dtype=A.dtype)
+    Phi_x_f_par = np.zeros((N + 1, N + 1, nx, nx))
+    Phi_u_f_par = np.zeros((N + 1, N + 1, nu, nx))
+    I = np.eye(nx)
 
     K_feedback_par, S_feedback_par = kernel(get_state_feedback, parallel)(K_feedback_par, S_feedback_par, N, A, B, eta_np, eta_f_np,
                                                     G, Gf, nx, Q_reg, R_reg, Q_reg_f)
@@ -159,12 +159,12 @@ def observer_forward_propagate(Phi_x_o: np.ndarray, Phi_y_o: np.ndarray, L_obs: 
 
 def generate_observer_Phi(N: int, nx: int, ny: int, A: np.ndarray, C: np.ndarray, E: np.ndarray, F: np.ndarray,
                           parallel: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    Phi_y_o_par = np.zeros((N + 1, N + 1, nx, ny), dtype=A.dtype)
-    Phi_x_o_par = np.zeros((N + 1, N + 1, nx, nx), dtype=A.dtype)
-    S_obs_par = np.zeros((N + 1, N + 1, nx, nx), dtype=A.dtype)
-    L_obs_par = np.zeros((N + 1, N + 1, ny, nx), dtype=A.dtype)
+    Phi_y_o_par = np.zeros((N + 1, N + 1, nx, ny))
+    Phi_x_o_par = np.zeros((N + 1, N + 1, nx, nx))
+    S_obs_par = np.zeros((N + 1, N + 1, nx, nx))
+    L_obs_par = np.zeros((N + 1, N + 1, ny, nx))
     L_obs_par[1:, 1:][np.tril_indices(N)] = np.nan  # until computed
-    I = np.eye(nx, dtype=A.dtype)
+    I = np.eye(nx)
     
     L_obs_par, S_obs_par = kernel(generate_observer_feedback, parallel)(L_obs_par, S_obs_par, N, A, C, E, F)
     check_gains(L_obs_par, "observer")
@@ -181,18 +181,17 @@ def comp_seq_par(N: int, seq1: Any, par1: Any, seq2: Any, par2: Any) -> None:
 @njit(cache=True, parallel=True, fastmath=fast_math)
 def scan_tightening(N: int, ni: int, ni_f: int, Phi_xx: np.ndarray, Phi_ux: np.ndarray, Phi_xy: np.ndarray,
                     Phi_uy: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any, Gf: Any) -> tuple[np.ndarray, ...]:
-    dtype = Phi_xx.dtype
     # initialize the backoff
-    beta = np.zeros((N, N, ni), dtype)  # backoff
-    beta_f = np.zeros((N + 1, ni_f), dtype)
+    beta = np.zeros((N, N, ni))  # backoff
+    beta_f = np.zeros((N + 1, ni_f))
 
-    sqrt_beta = np.zeros((N, N, ni), dtype)
-    sqrt_beta_f = np.zeros((N + 1, ni_f), dtype)
+    sqrt_beta = np.zeros((N, N, ni))
+    sqrt_beta_f = np.zeros((N + 1, ni_f))
 
-    sqrt_beta_x = np.zeros((N, N, ni), dtype)
-    sqrt_beta_x_f = np.zeros((N + 1, ni_f), dtype)
-    sqrt_beta_y = np.zeros((N, N, ni), dtype)
-    sqrt_beta_y_f = np.zeros((N + 1, ni_f), dtype)
+    sqrt_beta_x = np.zeros((N, N, ni))
+    sqrt_beta_x_f = np.zeros((N + 1, ni_f))
+    sqrt_beta_y = np.zeros((N, N, ni))
+    sqrt_beta_y_f = np.zeros((N + 1, ni_f))
 
     nx = Phi_xx.shape[2]
     Gx = np.ascontiguousarray(G[:, :nx])
@@ -227,7 +226,7 @@ def scan_tightening(N: int, ni: int, ni_f: int, Phi_xx: np.ndarray, Phi_ux: np.n
 def generate_tightening(N: int, ni: int, ni_f: int, Phi_xx: np.ndarray, Phi_ux: np.ndarray, Phi_xy: np.ndarray,
                         Phi_uy: np.ndarray, E: np.ndarray, F: np.ndarray, G: Any, Gf: Any,
                         parallel: bool = True) -> tuple[np.ndarray, ...]:
-    responses = (contiguous(Phi, E.dtype) for Phi in (Phi_xx, Phi_ux, Phi_xy, Phi_uy))
+    responses = (contiguous(Phi) for Phi in (Phi_xx, Phi_ux, Phi_xy, Phi_uy))
     return kernel(scan_tightening, parallel)(N, ni, ni_f, *responses, E, F, G, Gf)
 
 def warmup() -> None:

@@ -1,7 +1,10 @@
-import numpy as np
-from vision_sls.dyn.model import Model, Vector
+import os
+import sys
+
 import casadi as ca
-import os, sys
+import numpy as np
+
+from vision_sls.dyn.model import Model, Vector
 
 base_path = os.path.dirname(__file__)
 

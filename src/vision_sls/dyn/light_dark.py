@@ -1,8 +1,10 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
+
 import casadi as ca
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+
+from vision_sls.dyn.model import Model, Vector
 
 
 class LightDark(Model):

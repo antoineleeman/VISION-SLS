@@ -1,8 +1,8 @@
 import numpy as np
-from shapely.geometry import Polygon
-from shapely.ops import unary_union
 from matplotlib import pyplot as plt
 from matplotlib.patches import Polygon as MplPolygon
+from shapely.geometry import Polygon
+
 from vision_sls.util.minkowski_sum_polygons import minkowski_sum_polygons
 
 
@@ -58,8 +58,6 @@ def minkowski_sum_ellipsoids(A_matrices, num_points=100, resample_points=100):
 
     # create a vector in the unit circle
     N = A_matrices.shape[0]
-    n = A_matrices.shape[1]
-    m = A_matrices.shape[2]
 
     #for each A_matrix, add a small epsilon identity matrix to make it non-degenerate
     A_matrices = A_matrices + 1e-6  # not in place, the caller's matrices must not change

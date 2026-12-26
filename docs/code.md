@@ -12,23 +12,11 @@
 
 These are different things. A plan that stopped at `max_iterations` can be feasible, and a converged one infeasible: the CE plan of light-dark is, as its tube is larger than the goal. A feasible plan is robust for the linearised system only, so whether the robot reaches the goal is for the rollouts to tell. The runner saves an infeasible plan with a warning, and all these fields in its record.
 
-The solver works in float64. `precision: float32` computes the tube and the tightening, which are our own code, in single precision, and the controller then has it too; the QP and IPOPT always take float64. `expe/numerics/precision.py` compares them in two minutes, here on an M1:
-
-| | Light-dark, float64 | float32 | 4D car, float64 | float32 | Quadrotor, float64 | float32 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Iterations | 23 | 23 | 70 | 70 | 12 | 12 |
-| Solver | 0.7 s | 0.7 s | 10.1 s | 8.9 s | 6.9 s | 6.8 s |
-| One tube | 1.1 ms | 1.1 ms | 3.2 ms | 3.0 ms | 12.9 ms | 10.0 ms |
-| Largest condition number | 6.4 | 6.4 | 1.3 | 1.3 | 15.6 | 15.6 |
-| Error of the system level constraints | 3e-16 | 2e-7 | 3e-15 | 1e-6 | 7e-16 | 4e-7 |
-| Constraint violation of the plan | 1.2e-5 | 1.2e-5 | 1.5e-9 | 7.5e-9 | 6.1e-7 | 6.1e-7 |
-| Success of 100 rollouts | 100% | 100% | 100% | 100% | 100% | 100% |
-
-Single precision is accurate enough, as the matrices that the recursions solve with are small and well conditioned: the plans move by less than 1e-6. It saves half of the memory of the tube, but hardly any time, most of which goes into the QP and the derivatives. So float64 stays the default.
+The solver works in float64. The matrices that the recursions solve with are small and well conditioned: their largest condition number is 6.4 for light-dark, 1.3 for the 4D car and 15.6 for the quadrotor.
 
 `python -m vision_sls.experiments.profiling parking-lot` measures where the time goes, before optimising anything: in the first solve, which also builds the CasADi functions and compiles with Numba; in each part of a later solve; and in one step of the closed loop, against the time step of the robot. For each part it gives the largest speedup that optimising it could bring (Amdahl's law). It takes the arguments of the experiments, so `--simulator model --perception model` leaves out the images. `--details` adds the time of each Python function (cProfile, whose `.prof` file opens with [SnakeViz](https://jiffyclub.github.io/snakeviz/)) and of the PyTorch operations (a timeline for [Perfetto](https://ui.perfetto.dev)). On an Apple GPU, the times of the operations are those of the CPU that starts them. Close other programs first: they change the shares too.
 
-`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot` and `parking-lot-sdp`.
+`python -m vision_sls.experiments <scenario> [variant] [rollouts]` runs any experiment from any folder; `--help` lists the options, `--output` selects where the results go, and `--set tolerance=1e-4` changes an option of `SolverConfig`. The scenarios are `light-dark`, `parking-lot`, `quadrotor`, `humanoid`, `turtlebot`, `f1tenth` and `parking-lot-sdp`.
 
 An experiment can also be a YAML file, which groups what the plan and what the rollouts depend on; `expe/configs` has examples, with the solver settings of the [paper and the revised ones](reproduce.md#paper-and-revised-settings), and `ExperimentConfig.to_yaml()` writes any configuration in this form:
 
@@ -76,7 +64,7 @@ So the GPU only pays off from about 10,000 environments, or if the measurements 
 
 The simulator and the perception also take all environments at once, one row each. CasADi compiles the equations of the model for that (`Model.batched_step`, `Model.batched_measurement`), so a new model has nothing to add. One step of 500 quadrotors without images takes 18 ms on an M1, against 620 ms one after the other. Images are still rendered one by one, and DINOv2 takes `DinoPerception.batch_size` of them at a time, 1 by default.
 
-`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests every pull request with them, on Linux. Two more workflows run only when started by hand, on the Actions page: the tests on macOS, and with the latest versions of the packages. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
+`requirements.lock` has the version of every package, for Linux and macOS, and GitHub tests every pull request with them, on Linux. Two more workflows run only when started by hand, on the Actions page: the tests on macOS, and with the latest versions of the packages on Python 3.11. To update a package, or after a change of the dependencies in `pyproject.toml`, run this (`pip install uv`) and then the tests; `environment-macos.yml` must have the same versions:
 
 ```
 uv pip compile pyproject.toml --all-extras --universal --python-version 3.10 --custom-compile-command "see docs/code.md" -o requirements.lock --upgrade-package casadi

@@ -1,6 +1,8 @@
-from matplotlib import pyplot as plt
 import numpy as np
+from matplotlib import pyplot as plt
+
 from vision_sls.dyn.model import Model
+
 
 def plot_nominal_trajectory(m:Model, X, ax=None):
     """

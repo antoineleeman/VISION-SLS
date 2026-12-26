@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from toy_models.integrator import Integrator
 
+from vision_sls.dyn.LTV import LTV
 from vision_sls.solver.qp import QP
 from vision_sls.solver.results import Status
 
@@ -78,3 +79,23 @@ def test_offset_is_added_to_the_dynamics(offset):
     assert sol["success"]
     x, u = sol["primal_x"], sol["primal_u"]
     np.testing.assert_allclose(x[:, 1:] - m.A @ x[:, :-1] - m.B @ u, np.tile(offset, (1, 3)), atol=1e-8)
+
+
+def test_bounds_follow_the_trajectory():
+    """update_dynamics takes new bounds for each step, and measures the distance to the obstacles at the new positions."""
+    m, rng, steps = integrator(), np.random.default_rng(0), 4
+    qp = QP(steps, np.eye(m.nx), np.eye(m.nu), LTV(m, steps), np.eye(m.nx), [(np.zeros(2), 0.5)])
+    center, radius, positions = np.array([1.0, 2.0]), 0.5, rng.uniform(-3, 0, (2, steps + 1))
+    bounds = [rng.uniform(1, 2, m.ni) for _ in range(steps)] + [rng.uniform(1, 2, m.ni_f)]
+    qp.update_dynamics([m.A] * steps, [m.B] * steps, [m.E] * (steps + 1), bounds, [(center, radius)], positions)
+    upper = np.ravel(np.array(qp.ubg))
+    stages, rest = upper[:steps * (m.nx + m.ni)].reshape(steps, -1), upper[steps * (m.nx + m.ni):]
+    np.testing.assert_allclose(stages[:, m.nx:], bounds[:-1], atol=1e-6)
+    np.testing.assert_allclose(rest[:m.ni_f], bounds[-1], atol=1e-6)
+    np.testing.assert_allclose(rest[m.ni_f:], np.linalg.norm(positions[:, 1:].T - center, axis=1) - radius)
+    # the matrix has the gradient of radius - distance, so that a step towards the obstacle uses this distance up
+    rows = np.array(qp.A_mat)[-steps:]
+    for t, row in enumerate(rows, start=1):
+        start = t * (m.nx + m.nu)
+        away = positions[:, t] - center
+        np.testing.assert_allclose(row[start:start + 2], -away / np.linalg.norm(away), atol=1e-4)  # it divides by the distance + 1e-5

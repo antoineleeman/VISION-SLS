@@ -4,7 +4,6 @@ import math
 from dataclasses import dataclass
 
 QP_SOLVERS = ("qpoases", "osqp")
-PRECISIONS = ("float64", "float32")
 
 
 @dataclass(frozen=True)
@@ -29,9 +28,7 @@ class SolverConfig:
     qp_solver: str = "qpoases"  # exact; "osqp" is less accurate but handles large problems
     tube: str = "riccati"  # how the tube is synthesised; "mosek": one SDP, the benchmark, needs a MOSEK licence
 
-    precision: str = "float64"  # of the tube and the tightening; the QP and IPOPT always take float64
-
-    parallel: bool = False  # compile the recursions with Numba and run them in parallel
+    parallel: bool = True  # compile the recursions with Numba and run them in parallel; the first solve waits for it
     verbose: bool = True
     save_it_data: bool = True
 
@@ -40,10 +37,6 @@ class SolverConfig:
             raise ValueError(f"tube must be riccati or mosek, got {self.tube!r}")
         if self.qp_solver not in QP_SOLVERS:
             raise ValueError(f"qp_solver must be {' or '.join(QP_SOLVERS)}, got {self.qp_solver!r}")
-        if self.precision not in PRECISIONS:
-            raise ValueError(f"precision must be {' or '.join(PRECISIONS)}, got {self.precision!r}")
-        if self.precision != "float64" and self.tube == "mosek":
-            raise ValueError("precision must be float64 for the mosek tube")
         for name in ("H_reg_coef", "tolerance", "fast_tolerance", "feasibility_tolerance", "min_backoff"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):

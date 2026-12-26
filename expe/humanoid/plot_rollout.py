@@ -1,10 +1,8 @@
-import numpy as np
-from pathlib import Path
 import os
-import shutil
-import time
+
+import numpy as np
 from matplotlib import pyplot as plt
-import matplotlib.patches as patches
+
 from vision_sls.util.figures import parser_for, save
 
 base_path = os.path.dirname(__file__)
@@ -76,7 +74,6 @@ for rollout in range(rollout_states.shape[0]):
             c='r', linestyle='--', linewidth=1.0, alpha=0.9,
             label='closed-loop rollout' if rollout == 0 else None
         )
-        # todo: udpdate the plots! Swap closed-loop and open-loop
         axes[row][col].plot(
             np.arange(N + 1), states_open[state_idx, :],
             c='b', linestyle='--', linewidth=1.0, alpha=0.9,

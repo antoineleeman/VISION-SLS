@@ -1,10 +1,9 @@
-from matplotlib import pyplot as plt
-import matplotlib.patches as patch
-from matplotlib.patches import Patch, Circle, Rectangle
-from matplotlib.lines import Line2D
-import numpy as np
 import os
-from PIL import Image, ImageDraw
+
+import matplotlib.patches as patch
+import numpy as np
+from matplotlib import pyplot as plt
+from matplotlib.patches import Patch, Rectangle
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.util.figures import parser_for, save
@@ -29,8 +28,8 @@ feedback_error_terminal = rollout_data["feedback_error_terminal"]
 openloop_error = rollout_data["openloop_error"]
 openloop_error_terminal = rollout_data["openloop_error_terminal"]
 if args.errors:
-    print("feedback error: {:.3f}, at the end {:.3f}".format(feedback_error, feedback_error_terminal))
-    print("openloop error: {:.3f}, at the end {:.3f}".format(openloop_error, openloop_error_terminal))
+    print(f"feedback error: {feedback_error:.3f}, at the end {feedback_error_terminal:.3f}")
+    print(f"openloop error: {openloop_error:.3f}, at the end {openloop_error_terminal:.3f}")
 
 plt.rcParams.update({
     "text.usetex": True,

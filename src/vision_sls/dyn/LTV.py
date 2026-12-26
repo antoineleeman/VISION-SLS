@@ -1,6 +1,8 @@
 from typing import Any
-from vision_sls.dyn.model import Model, Vector
+
 import numpy as np
+
+from vision_sls.dyn.model import Model, Vector
 
 
 class LTV(Model):

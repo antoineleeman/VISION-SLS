@@ -13,6 +13,7 @@ from vision_sls.dyn.turtlebot_of import Turtlebot_OF
 from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 from vision_sls.perception_utils import networks
 from vision_sls.perception_utils.losses import compute_cpc_loss, reconstruction_loss
+from vision_sls.perception_utils.utils import evaluate_monomials, monomial_exponents
 from vision_sls.solver import ocp_of
 from vision_sls.util.figures import save
 
@@ -99,3 +100,16 @@ def test_figures_are_saved_as_pdf_on_request(tmp_path):
     save(figure, tmp_path / "imgs/a.png")
     save(figure, tmp_path / "imgs/b.png", pdf=True)
     assert files == ["a.png", "b.png", "b.pdf"] and (tmp_path / "imgs").is_dir()
+
+
+@pytest.mark.parametrize("degree, terms", [(0, []), (1, ["a", "b"]), (3, ["a", "b", "a*a", "a*b", "b*b", "a*a*a", "a*a*b", "a*b*b", "b*b*b"])])
+def test_monomials_of_the_polynomial_networks(degree, terms):
+    """Their order is that of the learned coefficients."""
+    exponents = monomial_exponents(2, degree)
+    assert ["*".join("a" * i + "b" * j) for i, j in exponents] == terms
+    x = torch.randn(5, 2)
+    network = networks.PolynomialNetwork(2, 3, degree)
+    expected = [x[:, 0] ** i * x[:, 1] ** j for i, j in exponents] or [torch.ones(5)]
+    torch.testing.assert_close(network(x), (network.coeffs @ torch.stack(expected)).T)
+    if exponents:
+        torch.testing.assert_close(evaluate_monomials(x, exponents), torch.stack(expected))

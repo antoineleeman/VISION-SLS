@@ -1,7 +1,8 @@
-import torch
 import numpy as np
+import torch
 import torch.nn.functional as F
 from torch import nn
+
 
 def compute_cpc_loss(z, z_pos, z_next, multiplier=1., thresh=0.1, uniformity=False):
     # uniformity: also spread the states apart

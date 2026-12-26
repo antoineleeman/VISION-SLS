@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 import torch
-from render_features import DATA, STATES, load, original_parking_lot
+from render_features import DATA, load, original_parking_lot
 
 from vision_sls.experiments.scenarios import PARKING_OFFSET, SCENARIOS
 from vision_sls.perception import dino

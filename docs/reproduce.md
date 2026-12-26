@@ -133,7 +133,7 @@ STARTS=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14
 for experiment in light-dark parking-lot quadrotor; do
   python -m vision_sls.experiments.sweep --config $CONFIGS/$experiment.yaml --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/$SETTINGS/$experiment
 done
-python -m vision_sls.experiments.sweep humanoid --vary variant=ours,CE,nonrobust --seed 0 --output table1/humanoid   # one start, from expe/humanoid
+python -m vision_sls.experiments.sweep humanoid --vary variant=ours,CE,nonrobust --seed 0 --output table1/humanoid   # one start
 ```
 
 `--jobs 4` runs four settings at a time; keep one for the parking lot and the quadrotor, whose rollouts open a PyBullet window each. The success rate (SR) and constraint-violation rate (CVR) of each variant are the means of the columns `success_rate` and `violation_rate` over its rows:

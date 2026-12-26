@@ -14,7 +14,7 @@ RENDERING = Path(__file__).parents[1] / "expe/rendering"
 
 @pytest.fixture
 def script(monkeypatch):
-    for package in ("pybullet", "torchvision", "params_proto", "dotmap"):
+    for package in ("pybullet", "torchvision", "dotmap"):
         pytest.importorskip(package)
     monkeypatch.syspath_prepend(str(RENDERING))
     return importlib.import_module("train_head")

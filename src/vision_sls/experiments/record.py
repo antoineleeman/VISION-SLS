@@ -92,7 +92,7 @@ def package_versions() -> dict[str, str]:
     try:
         needed = [match.group() for text in requires("vision-sls") or () if (match := re.match(r"[\w.-]+", text))]
     except PackageNotFoundError:  # run from the sources, without installing them
-        needed = ["casadi", "numpy", "scipy", "numba", "torch", "drake"]
+        needed = ["casadi", "numpy", "scipy", "numba", "torch"]
     for name in dict.fromkeys(["vision-sls", *needed]):
         try:
             versions[name] = version(name)

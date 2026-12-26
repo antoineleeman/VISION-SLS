@@ -311,7 +311,7 @@ class QP(OCP):
         elif isinstance(self.m, LTV): # assume time-varying constraints
             nominal_ubg = ca.vertcat(*[ca.vertcat(ca.DM.zeros(m.nx, 1), g - self.epsilon_backoff) for g in m.g_list[:-1]])
             nominal_ubg = ca.vertcat(nominal_ubg, m.g_list[-1] - self.epsilon_backoff)
-            # todo: is this correct? Is m.g_list updated in the LTV model?
+            # both follow the trajectory: update_dynamics gives the model the new g_list first, and then builds the QP again
             collision_avoidance_ubg = []
             for center, rad in zip(obst_centers, obst_rads, strict=False):
                 for t in range(1, self.N+1):                                  
