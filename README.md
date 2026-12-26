@@ -31,7 +31,9 @@ On a TurtleBot 4 steering from its onboard camera, all 3 runs stayed inside the 
 
 - **On any computer:** the light-dark results, all plans, and the 4D car with its recorded perception errors instead of the camera.
 - **With matching hardware:** the rollouts of the 4D car and the quadrotor through the camera. The rendered images may differ between GPUs, and the perception networks were trained on those of an NVIDIA GPU on Linux, so other hardware may need its own training. For macOS on an M1 we propose a fix of the images of the 4D car, which still differ slightly from the original ones; those of the quadrotor need none.
-- **Not from this repository:** the TurtleBot runs, which need the robot, and what was not published, such as 14 of the 15 starts of the humanoid: we draw random ones instead.
+- **With the robot:** the TurtleBot runs. The three recorded ones are here.
+
+For the humanoid, the repository has one start and draws the others at random near it.
 
 [Reproducing the paper](docs/reproduce.md#what-you-can-reproduce) has the commands, the check of your computer's images and the training recipe.
 

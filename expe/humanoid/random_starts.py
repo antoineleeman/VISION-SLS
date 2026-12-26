@@ -2,7 +2,7 @@
 
     python random_starts.py [ours|CE|nonrobust] [rollouts per start] [--starts 15] [--radius 0.05] [--disturbance uniform]
 
-The paper averages over 15 random starts, of which one is published. Planning each takes hours, so the plan stays the same:
+Table I averages over 15 random starts, of which one is in the repository. Planning each takes hours, so the plan stays the same:
 its feedback corrects the deviation. Without feedback, the planned inputs are applied whatever is measured. The planned
 start is 0.007 from the limit of the quaternion's q_z, so some of the drawn starts are outside it: these are drawn again.
 """

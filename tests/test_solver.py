@@ -317,7 +317,7 @@ def test_without_its_tube_a_plan_has_not_converged():
 
 
 def test_a_converged_plan_can_be_infeasible():
-    """The CE plan of light-dark in the paper: it settles while the terminal constraints are loose, and its tube is
+    """The CE plan of light-dark: it settles while the terminal constraints are loose, and its tube is
     larger than the goal."""
     scenario = make_scenario(config := ExperimentConfig("light-dark", variant="CE"))
     sol = scenario.make_solver(config).solve(scenario.x0, scenario.xG)

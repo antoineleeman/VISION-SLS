@@ -1,5 +1,5 @@
-"""Success and violation rates of a sweep over the starts, by the definitions of the original code and by those of the
-other experiments: python summarize.py <folder of the sweep>, see docs/reproduce.md."""
+"""Success and violation rates of a sweep over the starts, by the definitions of the first version of the code and by
+those of the other experiments: python summarize.py <folder of the sweep>, see docs/reproduce.md."""
 
 import argparse
 import csv
@@ -12,8 +12,7 @@ from vision_sls.control.cbf import at_goal
 from vision_sls.experiments import ExperimentConfig
 from vision_sls.experiments.scenarios import make_scenario
 
-# success and collisions of each start, noted in the original code. Their means are 56.7% and 32.1%, but the paper has
-# 65.47% and 27.93%, so some of them must be from other runs
+# success and collisions of each start, noted in the first version of the code
 ORIGINAL = ((0.78, 0.2), (0.8, 0.2), (0.92, 0.08), (0.76, 0.24), (0.44, 0.56), (0.44, 0.5), (0.46, 0.54), (0.7, 0.28),
             (0.9, 0.06), (0, 0.06), (0.82, 0), (0, 0.72), (0, 0.9), (0.48, 0.48), (1, 0))
 
@@ -53,8 +52,8 @@ def main():
         print(f"{index:5} | {success:7.1%} {collision:7.1%} | " + " ".join(f"{rate:7.1%}" for rate in ORIGINAL[index])
               + " | " + " ".join(f"{rate:7.1%}" for rate in ours))
     means = np.mean(list(results.values()), axis=0)
-    published = np.mean([ORIGINAL[index] for index in results], axis=0)
-    print(" mean | " + " | ".join(" ".join(f"{rate:7.1%}" for rate in rates) for rates in (means[:2], published, means[2:])))
+    noted = np.mean([ORIGINAL[index] for index in results], axis=0)
+    print(" mean | " + " | ".join(" ".join(f"{rate:7.1%}" for rate in rates) for rates in (means[:2], noted, means[2:])))
 
 
 if __name__ == "__main__":

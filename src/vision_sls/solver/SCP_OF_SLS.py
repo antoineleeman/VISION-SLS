@@ -24,7 +24,7 @@ from vision_sls.util.table import IterationTable
 
 class SCP_OF_SLS(OCP_OF):
     LOOSE_TERMINAL_ITERATIONS = 5  # the first ones may violate the terminal constraints, at a cost; so may a plan that
-    # converges by then, such as the CE one of light-dark in the paper: see `feasible` of the solution
+    # converges by then: see `feasible` of the solution
 
     def __init__(self, N: int, Q: np.ndarray, R: np.ndarray, m: Any, Qf: np.ndarray, Q_reg: np.ndarray | None = None,
                  R_reg: np.ndarray | None = None, Q_reg_f: np.ndarray | None = None, *, obstacles: Obstacles = (),

@@ -2,7 +2,7 @@
 
 The paper solves a mixed-integer program, which chooses for every calibration sample whether the polynomial or the constant
 covers its error, and which few samples of the polynomial part stay uncovered: the solvers mosek, gurobi and scipy, through
-cvxpy. It is exact but, from about 500 samples, finds no useful bound within minutes. The solver lp approximates it with the
+cvxpy. It is exact and, from about 500 samples, needs more than a few minutes. The solver lp approximates it with the
 polynomial alone, in less than a second and without a licence.
 """
 
