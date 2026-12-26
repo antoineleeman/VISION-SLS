@@ -67,6 +67,16 @@ python -m vision_sls.experiments --config expe/configs/parking-lot-sensitivity.y
 
 Each run writes its plan, its rollouts and a record of its configuration in `data/`.
 
+## Compare your own method
+
+You can use this repository to compare perception-based output-feedback controllers on the same task, under the same noise. Add your robot as a `Model` in `src/vision_sls/dyn`: its dynamics, measurement equation, limits and noise (`light_dark_of.py` is a short example). Describe the task, with its start, goal, horizon, costs and obstacles, as a `Scenario` in `src/vision_sls/experiments/scenarios.py`, and add it to `SCENARIOS`. Write your controller in `src/vision_sls/control`, as a class with `information` (what it observes and knows), `reset(env_ids)` and `act(observations)`, and register it in `CONTROLLERS` of `src/vision_sls/experiments/components.py`; if it does not follow our plan, add its own to `OWN_PLAN`. A new simulator or perception network is registered in the same file. A sweep then runs the controllers side by side and writes the success and violation rates of each in `sweep.csv`, here for ours and the plan without feedback:
+
+```
+python -m vision_sls.experiments.sweep light-dark --vary controller=sls,open-loop --output results/comparison
+```
+
+[The code](docs/code.md) describes these interfaces.
+
 ## Documentation
 
 - [Reproducing the paper](docs/reproduce.md): the commands behind each figure and table.
