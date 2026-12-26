@@ -41,6 +41,7 @@ Every numerical result of the paper, and what we measured on one laptop (MacBook
 - **Approximate:** the same conclusion and a similar magnitude; the note tells what differs.
 - **Differs:** measured with the settings of the paper, but the magnitude is another; the note tells what we know.
 - **Not reproduced:** not possible with this repository alone.
+- **Additional:** our own experiment, not one of the paper.
 
 Rates are success / constraint violation, averaged over the starts.
 
@@ -51,7 +52,8 @@ Rates are success / constraint violation, averaged over the starts.
 | Light-dark, NR | 87.73% / 12.27% | 87.73% / 12.27% | Exact | |
 | **4D car, camera** (Table I), ours | 98.53% / 1.6% | 100% / 1.3% | Approximate | 15 starts x 10 rollouts; images corrected and network trained further for the M1 |
 | 4D car, camera, CE | 93.47% / 6.53% | 93.3% / 6.7% | Approximate | as above |
-| 4D car, camera, NR | 48.13% / 55.87% | 10.0% / 96.7% | Differs | as above; the replayed errors of the original images give 13.6% success. Planned without the cost that gathers information (variant `nonrobust-CE`): 52.7% / 47.3% |
+| 4D car, camera, NR | 48.13% / 55.87% | 52.7% / 47.3% | Approximate | as above; planned without the cost that gathers information (variant `nonrobust-CE`), which we assume for Table I |
+| 4D car, camera, NR with information gathering | | 10.0% / 96.7% | Additional | as above; variant `nonrobust` |
 | 4D car, learned CBF baseline | 65.47% / 27.93% | 65.9% / 33.2% | Approximate | network trained again; single starts differ |
 | **10D quadrotor, camera** (Table I), ours | 100% / 0% | 100% / 0% | Approximate | 15 starts x 50 rollouts, as in the paper; network trained again and noise bound fitted again on the M1 |
 | 10D quadrotor, camera, CE | 100% / 0% | 100% / 0% | Approximate | as above |

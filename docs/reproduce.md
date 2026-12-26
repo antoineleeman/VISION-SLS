@@ -23,7 +23,7 @@ The [table in the README](../README.md#reproduction-status) lists every number o
 | Table I, light-dark | ours 100%, CE 90.13%, NR 87.73% | the same |
 | Plans of the 4D car, the quadrotor and the TurtleBot | | those of the original code, with the paper settings, for all starts that we compared |
 | Fig. 3, cost of the tubes | | the same for our method; solve times depend on the computer |
-| Table I, 4D car, with the perception errors on the original images instead of the camera | ours 98.53%, CE 93.5%, NR 48.1%, through the camera | ours 100%, CE 100%, NR 13.6% |
+| Table I, 4D car, with the perception errors on the original images instead of the camera | ours 98.53%, CE 93.5%, NR 48.1%, through the camera | ours 100%, CE 100%, NR 54.3% (variant `nonrobust-CE`, see below) |
 | Table II, on the original image features | 91.4% to 99% | 86.2% to 96.8% |
 | F1/10, ours | no collision | no collision |
 | Learned CBF baseline, which you train on images of your own computer; hours | 65.47% | 65.9% on average; single starts differ |
@@ -34,7 +34,7 @@ The [table in the README](../README.md#reproduction-status) lists every number o
 
 | Result | Linux with NVIDIA | Mac with M1 | Other hardware |
 | --- | --- | --- | --- |
-| Table I and Fig. 4, 4D car through the camera | the setup of the paper; we have not rerun it | we correct the images; they still differ slightly, so we trained the network further: ours 100% success, 1.3% violation (paper 98.53%, 1.6%), CE 93.3%, 6.7% (93.47%, 6.53%), NR 10.0%, 96.7% (48.13%, 55.87%) | train the network again |
+| Table I and Fig. 4, 4D car through the camera | the setup of the paper; we have not rerun it | we correct the images; they still differ slightly, so we trained the network further: ours 100% success, 1.3% violation (paper 98.53%, 1.6%), CE 93.3%, 6.7% (93.47%, 6.53%), NR 52.7%, 47.3% (48.13%, 55.87%) | train the network again |
 | Table I and Fig. 5, quadrotor through the camera | the setup of the paper; we have not rerun it | we trained the network and fitted the noise bound again: ours and CE 100% success, 0% violation (paper the same), NR 34.0%, 74.0% (29.47%, 92.8%) | train the network again |
 
 [Hardware and camera images](#hardware-and-camera-images) has the check for your computer and the recipe for the training.
@@ -77,11 +77,12 @@ Success and violation rates with the paper settings on a Mac with M1. The car an
 | --- | --- | --- | --- | --- | --- | --- |
 | Ours | 98.53% / 1.6% | 100% / 1.3% | 100% / 0% | 100% / 0% | 100% / 0% | 100% / 0% |
 | CE | 93.47% / 6.53% | 93.3% / 6.7% | 100% / 0% | 100% / 0% | 100% / 0% | the plan of ours |
-| NR | 48.13% / 55.87% | 10.0% / 96.7% | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 100% / 0% |
+| NR | 48.13% / 55.87% | 52.7% / 47.3% (`nonrobust-CE`) | 29.47% / 92.8% | 34.0% / 74.0% | 2% / 98% | 100% / 0% |
+| NR of the 4D car with information gathering (`nonrobust`) | | 10.0% / 96.7% | | | | |
 
 For the humanoid, the rates are those of the closed loop. The rollout file also has the planned input without feedback (`rollout_states_open`), where 42% of the rollouts violate a limit, for ours and NR alike. `random_starts.py` simulates the same plans from 15 random starts, 0.05 from the published one over all 59 states and within the limits, with 50 rollouts each and random disturbances: ours and NR have 100% success and 0% violation with feedback, and without it 66% and 100%. Planning took 2.7 hours for ours, which stops after 20 iterations, and 1.9 hours for NR, which converges after 9.
 
-For the 4D car, the variant `nonrobust-CE` plans without tightening the constraints, as NR, and without the cost of the tubes that makes a plan gather information, as CE. Through the camera it has 52.7% / 47.3% over the 15 starts with 10 rollouts each, and with the replayed errors of the original images, 50 rollouts each, 54.3% / 47.7%:
+The 4D car has two non-robust variants, and neither tightens the constraints. `nonrobust` keeps the cost of the tubes that makes a plan gather information; `nonrobust-CE` leaves it out, as CE does, and we assume that it is the NR of Table I. With the replayed errors of the original images, 50 rollouts per start, `nonrobust-CE` has 54.3% / 47.7% and `nonrobust` 13.6% / 94.7%. Through the camera:
 
 ```
 python -m vision_sls.experiments.sweep --config expe/configs/paper/parking-lot.yaml --perception dino-local --vary variant=nonrobust-CE --vary index=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --output table1/nonrobust-CE
@@ -115,7 +116,7 @@ The replay does not replace the camera: some plans turn further than the calibra
 
 ## Figures and tables
 
-Each experiment has a folder in `expe`; run its scripts from there. A planner script (`main_*.py`) solves the planning problem and saves the plan in `data/`; a rollout script (`run_*.py`) simulates the closed loop from that plan and saves the rollouts next to it. Every script takes the variant: `ours` (default), `CE` (certainty equivalent) or `nonrobust` (NR in the paper), then the number of rollouts, `--index` for another start state and `--seed` for other disturbances. The parking lot and quadrotor rollouts render each camera image in PyBullet and pass it through DINOv2, which opens a window.
+Each experiment has a folder in `expe`; run its scripts from there. A planner script (`main_*.py`) solves the planning problem and saves the plan in `data/`; a rollout script (`run_*.py`) simulates the closed loop from that plan and saves the rollouts next to it. Every script takes the variant: `ours` (default), `CE` (certainty equivalent) or `nonrobust` (NR in the paper; for the 4D car in Table I, `nonrobust-CE`), then the number of rollouts, `--index` for another start state and `--seed` for other disturbances. The parking lot and quadrotor rollouts render each camera image in PyBullet and pass it through DINOv2, which opens a window.
 
 | Result | Experiment | Commands, from the folder | Time |
 | --- | --- | --- | --- |
@@ -150,13 +151,14 @@ for experiment in light-dark parking-lot quadrotor; do
   python -m vision_sls.experiments.sweep --config $CONFIGS/$experiment.yaml --vary variant=ours,CE,nonrobust --vary index=$STARTS --output table1/$SETTINGS/$experiment
 done
 python -m vision_sls.experiments.sweep --config $CONFIGS/../humanoid.yaml --vary variant=ours,CE,nonrobust --output table1/humanoid   # one start; ours and CE share their plan
+python -m vision_sls.experiments.sweep --config $CONFIGS/parking-lot.yaml --vary variant=nonrobust-CE --vary index=$STARTS --output table1/$SETTINGS/parking-lot-nr   # NR of the 4D car
 ```
 
 `--jobs 4` runs four settings at a time; keep one for the parking lot and the quadrotor, whose rollouts open a PyBullet window each. The success rate (SR) and constraint-violation rate (CVR) of each variant are the means of the columns `success_rate` and `violation_rate` over its rows:
 
 ```
 python -c "import csv, sys, statistics as s; rows = list(csv.DictReader(open(sys.argv[1])))
-for v in ('ours', 'CE', 'nonrobust'):
+for v in dict.fromkeys(x['variant'] for x in rows):
     r = [x for x in rows if x['variant'] == v and x['success_rate']]
     print(v, 'SR %.2f%%' % (100 * s.mean(float(x['success_rate']) for x in r)), 'CVR %.2f%%' % (100 * s.mean(float(x['violation_rate']) for x in r)))" table1/paper/parking-lot/sweep.csv
 ```
