@@ -60,20 +60,21 @@ The code is one package, `vision_sls`, in `src/vision_sls`. Each part has one jo
 | `perception` | `ModelSensor` (the model's measurement equation), `DinoPerception` (images through DINOv2 and a trained head), `LidarPerception` (LiDAR scans through a trained network), and the learned noise bounds | the solver |
 | `training` | the training of the perception networks: settings (`config.py`), datasets, losses, the loop (`loop.py`), and networks that learn latent dynamics from images | the solver, simulators |
 | `evaluation` | `Evaluator` runs the rollouts as one batch, gives each policy only what it observes, and measures success and constraint violations | which simulator, network or policy |
-| `experiments` | the problems of the paper (`scenarios.py`), the registry (`registry.py`), our components and planners (`components.py`, `planners.py`), the runner, sweeps and run records | |
+| `experiments` | the problems of the paper (`scenarios.py`), the components and planners by name (`components.py`, `planners.py`), the runner, sweeps and run records | |
 
 Three smaller parts have what several others share: `geometry` (Minkowski sums, rotations), `plotting` (what the figures have in common; the scripts of the figures are in `expe`) and `settings` (YAML files in which an unknown or repeated setting is an error).
 
 `expe/hardware/train_observability.py` shows how to train a perception network for another robot: choose or add its layers in `ARCHITECTURES` of `perception/networks.py`, describe the data and the optimizer in a settings file such as `expe/hardware/config/learn_model.yaml`, and pass a loss to `train_network`. A loss is any function of the network and a batch.
 
-To add a component, write a class that follows its interface and register a function that makes it, in your own module; nothing in this package has to change. For example a controller that corrects the nominal input in proportion to the measurement error:
+To add a component, write a class that follows its interface and add an entry to the dictionary of its kind, in `components.py` or in a script of your own. For example a controller that corrects the nominal input in proportion to the measurement error:
 
 ```python
 """python my_controller.py light-dark --controller proportional"""
 
 import numpy as np
 
-from vision_sls.experiments.registry import register_controller
+from vision_sls.experiments import main
+from vision_sls.experiments.components import CONTROLLERS, ControllerEntry
 from vision_sls.interfaces import Information
 
 
@@ -94,35 +95,44 @@ class ProportionalPolicy:
         return inputs
 
 
-@register_controller("proportional", information=ProportionalPolicy.information)
-def proportional(scenario, plan, num_envs, simulator):
-    return ProportionalPolicy(plan, scenario.model.C, num_envs)
-
+CONTROLLERS["proportional"] = ControllerEntry(
+    lambda scenario, plan, num_envs, simulator: ProportionalPolicy(plan, scenario.model.C, num_envs),
+    ProportionalPolicy.information)
 
 if __name__ == "__main__":
-    from vision_sls.experiments import main
-
     raise SystemExit(main())
 ```
 
-Its name then works like those of this package: on the command line, in an experiment file and in a sweep. An installed package needs no script: it names the module as an entry point, and the command line finds it:
+Its name then works like the others: on the command line, in an experiment file and in a sweep.
 
-```toml
-[project.entry-points."vision_sls.components"]
-mine = "my_controller"
-```
-
-| Register with | A function of | What it declares |
+| Dictionary | An entry has a function of | What it declares |
 | --- | --- | --- |
-| `register_controller` | scenario, plan, number of environments, simulator | `information`; `planner`, whose plan it gets: `sls` (ours, the default), `nominal` or `straight` |
-| `register_simulator` | scenario, model of the simulated robot | `gives`: `state`, `image` or `scan` |
-| `register_perception` | scenario, model of the simulated robot | `takes`, what the simulator has to give; `measures`: `output`, the `C x` of the planner (default), or `state` |
-| `register_planner` | scenario, configuration | its `settings()`, which tell when a stored plan is still valid |
-| `register_scenario`, `register_disturbance` | see `scenarios.py` | |
+| `CONTROLLERS` in `components.py` | scenario, plan, number of environments, simulator | `information`; `planner`, whose plan it gets: `sls` (ours, the default), `nominal` or `straight` |
+| `SIMULATORS` in `components.py` | scenario, model of the simulated robot | `gives`: `state`, `image` or `scan` |
+| `PERCEPTIONS` in `components.py` | scenario, model of the simulated robot | `takes`, what the simulator has to give; `measures`: `output`, the `C x` of the planner (default), or `state` |
+| `PLANNERS` in `planners.py` | scenario, configuration | its `settings()`, which tell when a stored plan is still valid |
+| `SCENARIOS`, `DISTURBANCES` in `scenarios.py` | see there | |
 
 With `available=`, a component tells which scenarios have what it needs. What the components declare is checked before anything is planned: a perception that takes images behind a simulator that gives states, or a controller that needs a camera without one, is an error at the start, not in the middle of a rollout.
 
 Every controller goes through the same two steps, planning and rollouts. It only names its planner, so the runner and the sweep treat ours and the baselines alike: they store the plan with its record, reuse it while its settings are the same, and refuse it otherwise.
+
+### Why dictionaries and not a registry
+
+The alternative is a registry: each component registers itself with a decorator, such as `@register_controller("sls")`, and installed packages add theirs through entry points. We tried it and went back to one dictionary for each kind.
+
+| | Dictionary in `components.py` | Registry with decorators and entry points |
+| --- | --- | --- |
+| Finding what exists | all names in one place, with what each needs and gives | spread over the modules that register |
+| Following a name to its code | go to definition, type checker | search for the name as a string |
+| What has to be imported | only `components.py` | every module that registers, or its names are missing without an error |
+| Machinery | none, plain Python | decorators, loading of entry points, handling of broken packages, tests of all this |
+| Adding a component here | the class and one entry in a second file | the class and one decorator, in the same file |
+| Adding one from outside | a script with one more entry, as above | an installed package is found without a script |
+| Two branches that add one each | may conflict in one file, easy to solve | no conflict |
+| A name used twice | an error of the linter inside the dictionary; a script silently replaces the entry | an error, if the registry checks it |
+
+A registry pays off when many people outside the repository publish components and nobody can edit a central file. Here there are fewer than twenty, all in one repository, and a reader who wants to compare controllers is better served by one list. If that changes, the entries stay the same: only the way they get into the dictionary would be different.
 
 A controller follows the `Policy` protocol: `reset(env_ids)` restarts some environments of the batch, `act(observations)` returns the inputs of all of them, `[num_envs, nu]`. It does not inherit from anything, so a PPO, diffusion or imitation policy from another library fits as it is; if it sets `device`, it gets torch tensors on that device. Its `information` declares what it `observes` at each step (`measurement`, `state` or `image`) and what it `knows` beforehand (`plan`, `model`, ...). The evaluator gives it only that, writes it in the run record, and `sweep.csv` has a column for each; a sweep warns when its policies are not given the same. The same interface does not make a comparison fair: a policy that observes the true state is not comparable with one that measures through the camera. The noise bounds were fitted on the images of one simulator through one network, and only hold for that pair.
 

@@ -43,8 +43,7 @@ def test_car_network_stays_within_its_noise_bound(monkeypatch):
 
 def test_replayed_errors_are_those_of_the_original_images(monkeypatch):
     """At the calibration states, also after a full turn: the images are the same."""
-    monkeypatch.setitem(components.PERCEPTIONS, "replay", None)  # removed after the test
-    del components.PERCEPTIONS["replay"]  # the script registers it
+    monkeypatch.setitem(components.PERCEPTIONS, "replay", None)  # the script adds it; removed after the test
     replay = runpy.run_path(str(EXPE / "parking_lot/replay_errors.py"))
     C = np.asarray(Unicycle_OF().C)
     states, features = replay["calibration"]()

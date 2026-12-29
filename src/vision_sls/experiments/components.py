@@ -1,6 +1,11 @@
-"""The controllers, simulators and perceptions of this package, and how a configuration puts them together. To add one,
-from here or from another package, see registry.py."""
+"""The controllers, simulators and perceptions that a configuration can name, and how it puts them together.
 
+Each kind has one dictionary, with all its names and what each component needs and gives. To add a component, add an entry.
+docs/code.md tells why these are dictionaries and not a registry with decorators.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -9,27 +14,44 @@ from vision_sls.control.cbf import LearnedCBFPolicy
 from vision_sls.control.robust_cbf import RobustCBFPolicy
 from vision_sls.evaluation import Sampler
 from vision_sls.experiments.config import ExperimentConfig
-from vision_sls.experiments.planners import nominal_planner
+from vision_sls.experiments.planners import PLANNERS, ExperimentPlanner, nominal_planner
 from vision_sls.experiments.record import describe_problem, plan_settings
-from vision_sls.experiments.registry import (
-    CONTROLLERS,
-    DISTURBANCES,
-    PERCEPTIONS,
-    PLANNERS,
-    SIMULATORS,
-    ExperimentPlanner,
-    register_controller,
-    register_perception,
-    register_simulator,
-)
-from vision_sls.experiments.scenarios import Scenario, make_scenario
-from vision_sls.interfaces import Perception, Plan, Policy, Simulator
+from vision_sls.experiments.scenarios import DISTURBANCES, Scenario, make_scenario
+from vision_sls.interfaces import Information, Perception, Plan, Policy, Simulator
 from vision_sls.perception import ModelSensor
 from vision_sls.simulation import ModelSimulator, true_model
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: scenes and networks are in expe/<scenario>
 CBF_NETWORK = ROOT / "expe/learned_cbf/checkpoints/distance.pt"
 LOCAL_NETWORKS = ROOT / "expe/rendering/checkpoints"
+
+
+def always(scenario: Scenario) -> bool:
+    return True
+
+
+@dataclass(frozen=True)
+class ControllerEntry:
+    # from the experiment, the plan, the number of environments and the simulator, whose camera a policy may use as a renderer
+    make: Callable[[Scenario, Plan, int, Simulator], Policy]
+    information: Information  # of the policy, so that a wrong combination is an error before anything is planned
+    planner: str = "sls"  # which plan the policy gets, a name in PLANNERS
+    available: Callable[[Scenario], bool] = always  # whether a scenario has what the component needs
+
+
+@dataclass(frozen=True)
+class SimulatorEntry:
+    make: Callable[[Scenario, Any], Simulator]  # from the experiment and the simulated robot's model
+    gives: str  # what observe returns: "state", "image" or "scan"
+    available: Callable[[Scenario], bool] = always
+
+
+@dataclass(frozen=True)
+class PerceptionEntry:
+    make: Callable[[Scenario, Any], Perception]  # from the experiment and the simulated robot's model
+    takes: str  # what the simulator has to give
+    measures: str = "output"  # the C x of the planner's model, or "state", as in Information.measures
+    available: Callable[[Scenario], bool] = always
 
 
 def assets(scenario: Scenario) -> Path:
@@ -59,6 +81,18 @@ def sees_scans(scenario: Scenario) -> bool:
     return scenario.network is not None and scenario.sensor == "scan"
 
 
+def has_state_network(scenario: Scenario) -> bool:
+    return scenario.state_network is not None
+
+
+def has_cbf_planner(scenario: Scenario) -> bool:
+    return scenario.cbf_planner is not None
+
+
+def has_cbf_target(scenario: Scenario) -> bool:
+    return scenario.cbf_target is not None
+
+
 def camera(scenario: Scenario) -> Any:
     """The scenario's PyBullet camera, from its scene files if it has any."""
     if scenario.camera is None or scenario.sensor != "image":
@@ -66,39 +100,22 @@ def camera(scenario: Scenario) -> Any:
     return scenario.camera(assets(scenario) if scenario.assets else None)
 
 
-@register_simulator("model", gives="state")
-def _model_simulator(scenario: Scenario, model: Any) -> Simulator:
-    """The model's equations; the sensor sees the state."""
-    return ModelSimulator(model)
-
-
-@register_simulator("pybullet", gives="image", available=renders_images)
 def _pybullet(scenario: Scenario, model: Any) -> Simulator:
     """The model's equations; the sensor is a camera in a rendered scene."""
     return ModelSimulator(model, camera=camera(scenario))
 
 
-@register_simulator("lidar", gives="scan", available=has_lidar)
 def _lidar(scenario: Scenario, model: Any) -> Simulator:
     """The model's equations; the sensor measures the distances to the walls of the hallway."""
     assert scenario.camera is not None  # see available
     return ModelSimulator(model, camera=scenario.camera(assets(scenario)))
 
 
-@register_perception("model", takes="state")
-def _model_sensor(scenario: Scenario, model: Any) -> Perception:
-    """The model's measurement equation."""
-    return ModelSensor(model)
-
-
-@register_perception("dino", takes="image", available=sees_images)  # DINOv2 and a trained head
-@register_perception("lidar", takes="scan", available=sees_scans)
 def _network(scenario: Scenario, model: Any) -> Perception:
     assert scenario.network is not None  # see available
     return scenario.network(assets(scenario), scenario.model)
 
 
-@register_perception("dino-local", takes="image", available=sees_images)
 def _local_network(scenario: Scenario, model: Any) -> Perception:
     """The same, with a head trained on the images of this computer: see expe/rendering."""
     assert scenario.network is not None  # see available
@@ -108,19 +125,12 @@ def _local_network(scenario: Scenario, model: Any) -> Perception:
     return scenario.network(assets(scenario), scenario.model, checkpoint)
 
 
-@register_perception("lidar-state", takes="scan", measures="state", available=lambda scenario: scenario.state_network is not None)
 def _state_network(scenario: Scenario, model: Any) -> Perception:
     """Trained to measure the state itself instead of the planner's C x."""
     assert scenario.state_network is not None  # see available
     return scenario.state_network(assets(scenario))
 
 
-@register_controller("sls", information=SLSPolicy.information)
-def _sls(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
-    return SLSPolicy(plan, scenario.model.C, num_envs)
-
-
-@register_controller("sls-torch", information=SLSPolicy.information)
 def _torch_sls(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
     """The same on a GPU, if there is one."""
     from vision_sls.control.torch_sls import TorchSLSPolicy  # only when asked for: torch is optional
@@ -128,13 +138,6 @@ def _torch_sls(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulat
     return TorchSLSPolicy(plan, scenario.model.C, num_envs)
 
 
-@register_controller("open-loop", information=OpenLoopPolicy.information)
-def _open_loop(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
-    return OpenLoopPolicy(plan, num_envs)
-
-
-@register_controller("cbf", information=LearnedCBFPolicy.information, planner="nominal",
-                     available=lambda scenario: scenario.cbf_planner is not None)
 def _cbf(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
     """The learned CBF baseline."""
     from vision_sls.control.torch_sls import default_device
@@ -150,20 +153,40 @@ def _robust_cbf(scenario: Scenario, **options: float) -> Policy:
     return RobustCBFPolicy((-m.g[m.nx + m.nu], m.g[0]), scenario.cbf_target, m.g[m.nx : m.nx + m.nu], **options)
 
 
-def _drives_along_walls(scenario: Scenario) -> bool:
-    return scenario.cbf_target is not None
-
-
-@register_controller("robust-cbf", information=RobustCBFPolicy.information, planner="straight", available=_drives_along_walls)
-def _with_margin(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
-    """The baseline of the F1/10 car."""
-    return _robust_cbf(scenario)
-
-
-@register_controller("vanilla-cbf", information=RobustCBFPolicy.information, planner="straight", available=_drives_along_walls)
-def _without_margin(scenario: Scenario, plan: Plan, num_envs: int, simulator: Simulator) -> Policy:
-    """The same, but it trusts its measurements."""
-    return _robust_cbf(scenario, margin=0.0)
+SIMULATORS: dict[str, SimulatorEntry] = {
+    # the model's equations; the sensor gives the state
+    "model": SimulatorEntry(lambda scenario, model: ModelSimulator(model), gives="state"),
+    # the same; the sensor is a camera in a rendered scene
+    "pybullet": SimulatorEntry(_pybullet, gives="image", available=renders_images),
+    # the same; the sensor measures the distances to the walls of the hallway
+    "lidar": SimulatorEntry(_lidar, gives="scan", available=has_lidar),
+}
+PERCEPTIONS: dict[str, PerceptionEntry] = {
+    # the model's measurement equation
+    "model": PerceptionEntry(lambda scenario, model: ModelSensor(model), takes="state"),
+    # DINOv2 and a trained head
+    "dino": PerceptionEntry(_network, takes="image", available=sees_images),
+    # the same, with a head trained on the images of this computer: see expe/rendering
+    "dino-local": PerceptionEntry(_local_network, takes="image", available=sees_images),
+    # a trained network
+    "lidar": PerceptionEntry(_network, takes="scan", available=sees_scans),
+    # the same, trained to measure the state itself instead of the planner's C x
+    "lidar-state": PerceptionEntry(_state_network, takes="scan", measures="state", available=has_state_network),
+}
+CONTROLLERS: dict[str, ControllerEntry] = {
+    "sls": ControllerEntry(lambda scenario, plan, num_envs, _: SLSPolicy(plan, scenario.model.C, num_envs), SLSPolicy.information),
+    # the same on a GPU, if there is one
+    "sls-torch": ControllerEntry(_torch_sls, SLSPolicy.information),
+    "open-loop": ControllerEntry(lambda scenario, plan, num_envs, _: OpenLoopPolicy(plan, num_envs), OpenLoopPolicy.information),
+    # the learned CBF baseline
+    "cbf": ControllerEntry(_cbf, LearnedCBFPolicy.information, planner="nominal", available=has_cbf_planner),
+    # the baseline of the F1/10 car
+    "robust-cbf": ControllerEntry(lambda scenario, *_: _robust_cbf(scenario), RobustCBFPolicy.information,
+                                  planner="straight", available=has_cbf_target),
+    # the same, but it trusts its measurements
+    "vanilla-cbf": ControllerEntry(lambda scenario, *_: _robust_cbf(scenario, margin=0.0), RobustCBFPolicy.information,
+                                   planner="straight", available=has_cbf_target),
+}
 
 
 def resolve(scenario: Scenario, config: ExperimentConfig) -> dict[str, str]:
@@ -235,7 +258,7 @@ def build(scenario: Scenario, config: ExperimentConfig, plan: Plan) -> tuple[Pol
         entry = CONTROLLERS[names["controller"]]
         controller = entry.make(scenario, plan, config.rollouts, simulator)
         if controller.information != entry.information:
-            raise ValueError(f"the controller {names['controller']} is registered with {entry.information}, but the policy "
+            raise ValueError(f"the controller {names['controller']} has the entry {entry.information}, but the policy "
                              f"declares {controller.information}")
         perception = PERCEPTIONS[names["perception"]].make(scenario, model)
     except BaseException:

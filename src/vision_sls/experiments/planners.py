@@ -1,16 +1,16 @@
-"""The planners: each controller names the one whose plan it gets, see registry.register_controller."""
+"""The planners, in PLANNERS: each controller names the one whose plan it gets, see components.CONTROLLERS."""
 
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
 from vision_sls.control.cbf import NominalPlanner
 from vision_sls.experiments.config import ExperimentConfig
 from vision_sls.experiments.record import describe_array, describe_solver
-from vision_sls.experiments.registry import Planned, register_planner
 from vision_sls.experiments.scenarios import Scenario
 
 PLAN_ENTRIES = {"nominal_traj": "primal_x", "nominal_input": "primal_u", "initial_traj": "initial_x",
@@ -19,7 +19,29 @@ PLAN_ENTRIES = {"nominal_traj": "primal_x", "nominal_input": "primal_u", "initia
                 "backoff_f": "backoff_f", "initial_input": "initial_u"}
 
 
-@register_planner("sls")
+@dataclass(frozen=True)
+class Planned:
+    """What a planner found. Without a usable plan, arrays is None."""
+
+    status: str
+    arrays: Mapping[str, np.ndarray] | None  # of data/<name>.npz, with at least those of Plan.from_mapping
+    seconds: float
+    reason: str | None = None
+    record: Mapping[str, Any] = field(default_factory=dict)  # what else to store about it
+    warning: str | None = None
+    draw: Callable[[str, Path], None] | None = None  # its figure, from a title and a file
+
+
+class ExperimentPlanner(Protocol):
+    """Makes the plan of an experiment, once, before any rollout."""
+
+    def settings(self) -> dict[str, Any]:
+        """All that the plan depends on, besides the problem of the scenario. Must not solve anything."""
+        ...
+
+    def solve(self) -> Planned: ...
+
+
 class SLSPlanner:
     """Our method: the trajectory together with its feedback and tube."""
 
@@ -59,7 +81,6 @@ def nominal_planner(scenario: Scenario) -> NominalPlanner:
     return NominalPlanner(scenario.model, scenario.N, scenario.xG, scenario.obstacles, **scenario.cbf_planner)
 
 
-@register_planner("nominal")
 class IPOPTPlanner:
     """A nominal trajectory around the obstacles, without feedback or margins."""
 
@@ -79,7 +100,6 @@ class IPOPTPlanner:
         return Planned("converged", without_feedback(self.scenario, *solution), seconds)
 
 
-@register_planner("straight")
 class StraightPlanner:
     """At constant speed from the start to the goal, for a model whose first inputs are its velocity."""
 
@@ -103,3 +123,10 @@ def without_feedback(scenario: Scenario, x: np.ndarray, u: np.ndarray) -> Mappin
     states, inputs, measurements = ((scenario.N + 1) * size for size in (scenario.model.nx, scenario.model.nu, scenario.model.ny))
     return {"nominal_traj": x, "nominal_input": u, "Phi_xx": np.eye(states), "Phi_ux": np.zeros((inputs, states)),
             "Phi_xy": np.zeros((states, measurements)), "Phi_uy": np.zeros((inputs, measurements))}
+
+
+PLANNERS: dict[str, Callable[[Scenario, ExperimentConfig], ExperimentPlanner]] = {
+    "sls": SLSPlanner,  # ours
+    "nominal": IPOPTPlanner,
+    "straight": StraightPlanner,
+}

@@ -15,8 +15,7 @@ from vision_sls.experiments import ExperimentConfig, main
 from vision_sls.experiments import components as registry
 from vision_sls.experiments.components import settings_of
 from vision_sls.experiments.record import file_hash
-from vision_sls.experiments.registry import DISTURBANCES
-from vision_sls.experiments.scenarios import make_scenario, short_hash
+from vision_sls.experiments.scenarios import DISTURBANCES, make_scenario, short_hash
 from vision_sls.experiments.sweep import main as sweep
 from vision_sls.experiments.sweep import plan_is_stored, plan_name
 from vision_sls.interfaces import Information, Perception, Plan, Policy, Simulator

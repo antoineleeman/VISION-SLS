@@ -11,7 +11,7 @@
 From the policy on, everything has one row per environment: states are [num_envs, nx], and so on.
 
 Each one sees only these interfaces: the solver knows no simulator, network or figure, and a new simulator, network
-or policy is one more class that follows them, registered with vision_sls.experiments.registry, here or in another package.
+or policy is one more class that follows them, with an entry in vision_sls.experiments.components.
 
 Policies are Protocols, not base classes: a policy from another library (a PPO or diffusion policy, a network trained
 by imitation) fits as it is, without inheriting from anything here.

@@ -15,9 +15,8 @@ import numpy as np
 
 from vision_sls.evaluation import Evaluator, unit
 from vision_sls.experiments import ExperimentConfig, components
-from vision_sls.experiments.registry import DISTURBANCES
 from vision_sls.experiments.runner import CONFIGS, check_plan
-from vision_sls.experiments.scenarios import make_scenario
+from vision_sls.experiments.scenarios import DISTURBANCES, make_scenario
 from vision_sls.interfaces import Plan
 
 

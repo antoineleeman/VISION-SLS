@@ -19,8 +19,7 @@ import numpy as np
 
 from vision_sls.control import measured_step
 from vision_sls.experiments.config import ExperimentConfig
-from vision_sls.experiments.registry import DISTURBANCES
-from vision_sls.experiments.scenarios import Scenario
+from vision_sls.experiments.scenarios import DISTURBANCES, Scenario
 from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.qp import SOLVER_OPTIONS
 

@@ -63,7 +63,7 @@ def test_commands_run_from_the_root():
     usage = "".join(path.read_text() for pattern in ("*.py", "*.yaml") for path in (ROOT / "expe").rglob(pattern))
     assert "cd expe" not in text + usage
     scripts = set(re.findall(r"python ([\w/-]+\.py)", text + usage)) - {"generate_ddyn.py", "my_controller.py"}
-    # the first runs in an environment of its own, the second is the example of docs/code.md: see test_registry.py
+    # the first runs in an environment of its own, the second is the example of docs/code.md: see test_contracts.py
     files = set(re.findall(r"--config (expe/[\w/-]+\.yaml)", text + usage))
     assert len(scripts) > 10 and len(files) > 10
     assert not [name for name in scripts | files if not (ROOT / name).is_file()]

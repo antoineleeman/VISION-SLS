@@ -20,15 +20,7 @@ from vision_sls.experiments.record import (
     plan_settings,
     write_record,
 )
-from vision_sls.experiments.registry import (
-    CONTROLLERS,
-    DISTURBANCES,
-    PERCEPTIONS,
-    SCENARIOS,
-    SIMULATORS,
-    load_extensions,
-)
-from vision_sls.experiments.scenarios import make_scenario
+from vision_sls.experiments.scenarios import DISTURBANCES, SCENARIOS, make_scenario
 from vision_sls.interfaces import Plan
 from vision_sls.simulation import true_model
 
@@ -162,7 +154,6 @@ def option(text: str) -> tuple[str, Any]:
 
 
 def experiment_parser() -> argparse.ArgumentParser:
-    load_extensions()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", nargs="?", choices=SCENARIOS, help="or --config")
     parser.add_argument("--variant", choices=VARIANTS, help="default: ours")
@@ -174,9 +165,9 @@ def experiment_parser() -> argparse.ArgumentParser:
     parser.add_argument("--noise-bound", metavar="FILE",
                         help="plan with this noise bound, fitted to the images of your computer: see expe/rendering")
     rollouts = parser.add_argument_group("rollouts", "default: those of the experiment, see vision_sls.experiments.components")
-    rollouts.add_argument("--controller", choices=CONTROLLERS)
-    rollouts.add_argument("--simulator", choices=SIMULATORS)
-    rollouts.add_argument("--perception", choices=PERCEPTIONS)
+    rollouts.add_argument("--controller", choices=components.CONTROLLERS)
+    rollouts.add_argument("--simulator", choices=components.SIMULATORS)
+    rollouts.add_argument("--perception", choices=components.PERCEPTIONS)
     rollouts.add_argument("--disturbance", choices=DISTURBANCES)
     rollouts.add_argument("--video", action="store_true", help="images of the first rollout through the scene's camera")
     rollouts.add_argument("--true", dest="true_model", type=option, action="append", default=[], metavar="NAME=VALUE",

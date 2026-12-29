@@ -13,7 +13,7 @@ from test_properties import policies
 from vision_sls.control import SLSPolicy, measured_step
 from vision_sls.evaluation import Evaluator
 from vision_sls.experiments import ExperimentConfig
-from vision_sls.experiments.registry import CONTROLLERS
+from vision_sls.experiments.components import CONTROLLERS
 from vision_sls.experiments.scenarios import make_scenario
 from vision_sls.interfaces import Plan, Policy
 from vision_sls.perception import ModelSensor
