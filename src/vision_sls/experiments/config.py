@@ -11,10 +11,10 @@ An experiment file, in YAML, groups what the plan and what the rollouts depend o
     rollouts:
       count: 50
       seed: 42
-      controller: sls          # names in vision_sls.experiments.components
+      controller: sls          # names in vision_sls.experiments.registry
       simulator: pybullet
       perception: dino
-      disturbance: light-dark  # name in vision_sls.experiments.scenarios.DISTURBANCES
+      disturbance: light-dark  # name in vision_sls.experiments.registry.DISTURBANCES
       true_model: {"E*": 2}    # the simulated robot, where it differs from the planner's model
 
 The flat form of the run records (data/*.json) is read too.
@@ -47,11 +47,11 @@ class ExperimentConfig:
     rollouts: int = 50
     solver: dict[str, Any] = field(default_factory=dict)  # fields of SolverConfig that replace those of the scenario
     noise_bound: str | None = None  # file of the planner's noise bound, None for the one of the paper: see expe/rendering
-    # the rollouts: names in vision_sls.experiments.components, None for the default of the scenario
+    # the rollouts: names in vision_sls.experiments.registry, None for the default of the scenario
     controller: str = "sls"
     simulator: str | None = None
     perception: str | None = None
-    disturbance: str | None = None  # name in scenarios.DISTURBANCES
+    disturbance: str | None = None  # name in registry.DISTURBANCES
     # coefficients of the simulated robot that differ from the planner's model: "name": value or "name*": factor
     true_model: dict[str, Any] = field(default_factory=dict)
 

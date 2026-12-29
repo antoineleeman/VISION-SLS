@@ -10,13 +10,14 @@ The columns of sweep.csv are those of the other sweeps. Rollouts can run in para
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 from scipy.spatial import cKDTree
 
-from vision_sls.experiments.components import PERCEPTIONS
-from vision_sls.experiments.scenarios import PARKING_OFFSET
+from vision_sls.experiments.registry import register_perception
+from vision_sls.experiments.scenarios import PARKING_OFFSET, Scenario
 from vision_sls.experiments.sweep import main
 from vision_sls.perception.dino import PARKING_LOT, parking_lot_head
 
@@ -52,7 +53,10 @@ class ReplayedErrors:
         return observations @ self.C.T + self.errors[self.tree.query(poses)[1]]
 
 
-PERCEPTIONS["replay"] = lambda scenario, model: ReplayedErrors(np.asarray(scenario.model.C))
+@register_perception("replay", takes="state", available=lambda scenario: scenario.assets == "parking_lot")
+def replayed_errors(scenario: Scenario, model: Any) -> ReplayedErrors:
+    return ReplayedErrors(np.asarray(scenario.model.C))
+
 
 if __name__ == "__main__":
     raise SystemExit(main(["--simulator", "model", "--perception", "replay", *sys.argv[1:]]))

@@ -11,6 +11,7 @@ import numpy as np
 
 from vision_sls.evaluation import Disturbance, Sampler, unit
 from vision_sls.experiments.config import VARIANTS, ExperimentConfig
+from vision_sls.experiments.registry import SCENARIOS, load_extensions, register_disturbance, register_scenario
 from vision_sls.solver.config import SolverConfig
 from vision_sls.solver.SCP_OF_SLS import SCP_OF_SLS
 
@@ -39,7 +40,8 @@ class Scenario:
     simulator: str = "model"
     perception: str = "model"
     assets: str | None = None  # folder in expe with the scene and network files
-    camera: Callable[..., Any] | None = None  # from the assets folder (or None), renders the image at a state
+    camera: Callable[..., Any] | None = None  # from the assets folder (or None), gives what the sensor sees at a state
+    sensor: str = "image"  # what that is: "image" or "scan"
     network: Callable[..., Any] | None = None  # from the assets, the planner's model and maybe a checkpoint, a perception
     state_network: Callable[[Path], Any] | None = None  # from the assets, a perception that measures the state itself
     noise_bound: Callable[[Path], Any] | None = None  # from a file, a noise bound that the model can take instead of its own
@@ -59,7 +61,7 @@ class Scenario:
         return SCP_OF_SLS(self.N, self.Q, self.R, self.model, self.Qf, Q_reg * states, R_reg * inputs, Q_reg_f * states,
                           obstacles=self.obstacles, config=self.solver_config(config))
 
-    def file_names(self, config: ExperimentConfig) -> tuple[str, str]:
+    def file_names(self, config: ExperimentConfig, planner: str = "sls") -> tuple[str, str]:
         """Plan and rollouts, without extension. Rollouts with other components or coefficients than the default
         ones have them in their name, and do not replace those of the paper."""
         if self.default_names and config.variant == "ours" and config.index == 0:
@@ -69,6 +71,8 @@ class Scenario:
             plan, rollouts = f"{self.plan_name}_{run}", f"rollout_{run}"
         if config.noise_bound:  # another plan than with the bound of the paper
             plan, rollouts = (f"{name}_{Path(config.noise_bound).stem}" for name in (plan, rollouts))
+        if planner != "sls":
+            plan = f"{plan}_{planner}"
         chosen = ((config.controller, "sls"), (config.simulator, self.simulator), (config.perception, self.perception),
                   (config.disturbance, None))
         parts = [name for name, default in chosen if name is not None and name != default]
@@ -81,6 +85,7 @@ def short_hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:8]
 
 
+@register_scenario("light-dark")
 def light_dark(index: int = 0) -> Scenario:
     from vision_sls.dyn.light_dark_of import LightDark_OF
 
@@ -98,6 +103,7 @@ LIGHT_DARK_WORST_CASES = (
 )
 
 
+@register_disturbance("light-dark")
 def sample_light_dark(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     initial = unit(rng.random(m.nx) - 0.5)
     process, sensor = rng.random((m.nx, N)) - 0.5, rng.random((m.ny, N)) - 0.5
@@ -109,6 +115,7 @@ def sample_light_dark(m, N: int, rng: np.random.RandomState, rollout: int) -> Di
     return Disturbance(process, sensor, initial)
 
 
+@register_disturbance("worst-cases-first")
 def sample_worst_cases_first(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     """Push each state down, then up, for the whole horizon. Then random directions. The noise comes from the sensor."""
     process = np.zeros((m.nx, N))
@@ -119,6 +126,7 @@ def sample_worst_cases_first(m, N: int, rng: np.random.RandomState, rollout: int
     return Disturbance(process, np.zeros((m.ny, N)))
 
 
+@register_disturbance("uniform")
 def sample_uniform(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     """Random directions at every step, for the state and the sensor; the planned initial state."""
     process, sensor = rng.random((m.nx, N)) - 0.5, rng.random((m.ny, N)) - 0.5
@@ -126,6 +134,7 @@ def sample_uniform(m, N: int, rng: np.random.RandomState, rollout: int) -> Distu
                        sensor / np.linalg.norm(sensor, axis=0, keepdims=True))
 
 
+@register_disturbance("one-state-down")
 def sample_one_state_down(m, N: int, rng: np.random.RandomState, rollout: int) -> Disturbance:
     """Rollout k pushes state k down for the whole horizon; random directions for the sensor."""
     process = np.zeros((m.nx, N))
@@ -133,15 +142,6 @@ def sample_one_state_down(m, N: int, rng: np.random.RandomState, rollout: int) -
         process[rollout] = -1.0
     sensor = np.column_stack([unit(rng.random(m.ny) - 0.5) for _ in range(N)])
     return Disturbance(process, sensor)
-
-
-# disturbance models of the rollouts, by name; each scenario has its own default
-DISTURBANCES: dict[str, Sampler] = {
-    "light-dark": sample_light_dark,
-    "worst-cases-first": sample_worst_cases_first,
-    "uniform": sample_uniform,
-    "one-state-down": sample_one_state_down,
-}
 
 
 PARKING_GOALS = {  # goal, then smallest and largest final position
@@ -174,6 +174,7 @@ PARKING_TASKS = (  # x, y, heading, goal
 )
 
 
+@register_scenario("parking-lot")
 def parking_lot(index: int = 0) -> Scenario:
     from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
 
@@ -281,6 +282,7 @@ def quadrotor_noise_bound(path: Path) -> Any:
     return QuadrotorNoiseBound(path)
 
 
+@register_scenario("quadrotor")
 def quadrotor(index: int = 0) -> Scenario:
     from vision_sls.dyn.quad_10d_of_perception import Quad10d_OF
 
@@ -296,6 +298,7 @@ def quadrotor(index: int = 0) -> Scenario:
                     network=quadrotor_network, noise_bound=quadrotor_noise_bound)
 
 
+@register_scenario("parking-lot-sdp")
 def parking_lot_sdp(index: int = 0) -> Scenario:
     """The parking lot as in the MOSEK benchmark: an earlier set-up, with other constraints, weights and goal."""
     from vision_sls.dyn.unicycle_of_perception import Unicycle_OF
@@ -315,6 +318,7 @@ def parking_lot_sdp(index: int = 0) -> Scenario:
                     default_names=("unicycle_of_perception_SDP", "rollout_SDP"))
 
 
+@register_scenario("turtlebot")
 def turtlebot(index: int = 0) -> Scenario:
     """The hardware experiment, whose plan ran on the TurtleBot (variant CE). Rollouts on the robot: see the ROS 2
     repository. OSQP as when the plan was made: qpOASES gives another plan. Needs CasADi 3.7: the OSQP of CasADi 3.8
@@ -357,6 +361,7 @@ def sample_across_the_hallway(m, N: int, rng: np.random.RandomState, rollout: in
     return Disturbance(uniform.process, uniform.sensor, np.array([rng.uniform(-1, 1), 0.0, 0.0]))
 
 
+@register_scenario("f1tenth")
 def f1tenth(index: int = 0) -> Scenario:
     """The F1/10 car, which drives 14 m along a hallway and measures with a LiDAR. Safe: no constraint violation, which
     are the walls for the position."""
@@ -369,7 +374,7 @@ def f1tenth(index: int = 0) -> Scenario:
                     regularization=(1e6, 1e6, 1e6), x0=np.array([0.0, -5.0, np.pi / 2]), xG=np.array([0.0, 9.0, np.pi / 2]),
                     solver={"H_reg_coef": 1e-6}, sample=sample_across_the_hallway, plan_name="f1tenth",
                     simulate_after_planning=True, simulator="lidar", perception="lidar", assets="f1tenth",
-                    camera=hallway_lidar, network=lidar_network, state_network=lidar_state_network,
+                    camera=hallway_lidar, sensor="scan", network=lidar_network, state_network=lidar_state_network,
                     cbf_target=np.array([6.0, 9.25]))  # in the next hallway, to the right
 
 
@@ -393,6 +398,7 @@ def humanoid_weights(m: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return Q, 1e-5 * np.eye(m.nu), Qf
 
 
+@register_scenario("humanoid")
 def humanoid(index: int = 0) -> Scenario:
     """Reads its reference and its first trajectory in expe/humanoid/data. Takes hours."""
     from vision_sls.dyn.G1.G1_of import G1OF
@@ -411,18 +417,8 @@ def humanoid(index: int = 0) -> Scenario:
                     position_dims=7, sample=sample_one_state_down, camera=g1_camera, rollouts_start_at_plan=True)
 
 
-SCENARIOS: dict[str, Callable[[int], Scenario]] = {
-    "light-dark": light_dark,
-    "parking-lot": parking_lot,
-    "quadrotor": quadrotor,
-    "humanoid": humanoid,
-    "turtlebot": turtlebot,
-    "parking-lot-sdp": parking_lot_sdp,
-    "f1tenth": f1tenth,
-}
-
-
 def make_scenario(config: ExperimentConfig) -> Scenario:
+    load_extensions()
     if config.scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario {config.scenario!r}, choose from {', '.join(SCENARIOS)}")
     try:

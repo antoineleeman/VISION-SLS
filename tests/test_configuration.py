@@ -8,9 +8,11 @@ import pytest
 
 from vision_sls.dyn.light_dark_of import LightDark_OF
 from vision_sls.experiments import ExperimentConfig, scenarios
-from vision_sls.experiments.record import coefficients, describe_task, settings_of
+from vision_sls.experiments.components import settings_of
+from vision_sls.experiments.record import coefficients, describe_task
+from vision_sls.experiments.registry import DISTURBANCES, SCENARIOS
 from vision_sls.experiments.runner import main, parse
-from vision_sls.experiments.scenarios import SCENARIOS, make_scenario
+from vision_sls.experiments.scenarios import make_scenario
 from vision_sls.experiments.sweep import plan_name, rollout_name
 
 CONFIGS = Path(__file__).parents[1] / "expe" / "configs"
@@ -112,7 +114,7 @@ def test_every_disturbance_has_a_name_in_the_record():
     for name in set(SCENARIOS) - COMPILED:
         scenario = SCENARIOS[name](0)
         assert (describe_task(scenario, ExperimentConfig(name))["disturbance"] is None) == (scenario.sample is None)
-    assert scenarios.sample_across_the_hallway not in scenarios.DISTURBANCES.values()  # it is for the F1/10 car only
+    assert scenarios.sample_across_the_hallway not in DISTURBANCES.values()  # it is for the F1/10 car only
 
 
 def test_the_docs_name_every_experiment_file():

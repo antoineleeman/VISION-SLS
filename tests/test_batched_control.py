@@ -13,7 +13,7 @@ from test_properties import policies
 from vision_sls.control import SLSPolicy, measured_step
 from vision_sls.evaluation import Evaluator
 from vision_sls.experiments import ExperimentConfig
-from vision_sls.experiments.components import CONTROLLERS
+from vision_sls.experiments.registry import CONTROLLERS
 from vision_sls.experiments.scenarios import make_scenario
 from vision_sls.interfaces import Plan, Policy
 from vision_sls.perception import ModelSensor
@@ -100,7 +100,7 @@ def test_rollouts_are_the_same_with_torch(task, device):
 
 def test_the_controller_can_be_chosen_by_name(task):
     scenario, plan = task
-    assert isinstance(CONTROLLERS["sls-torch"](scenario, plan, 2, None), TorchSLSPolicy)
+    assert isinstance(CONTROLLERS["sls-torch"].make(scenario, plan, 2, None), TorchSLSPolicy)
 
 
 def test_an_invalid_measurement_is_an_error_with_torch(task):
